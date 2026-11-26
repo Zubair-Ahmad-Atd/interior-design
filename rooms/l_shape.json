@@ -1,0 +1,10 @@
+{
+  "unit": "ft",
+  "corners": [[0,0],[20,0],[20,10],[30,10],[30,25],[0,25]],
+  "pillars": [],
+  "doors":   [{"id":"D1","wall":4,"offset":4,"width":3,"opens":"inside"}],
+  "windows": [
+    {"id":"W1","wall":0,"offset":6,"width":8},
+    {"id":"W2","wall":3,"offset":4,"width":6}
+  ]
+}

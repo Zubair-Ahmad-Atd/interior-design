@@ -1,0 +1,13 @@
+{
+  "unit": "ft",
+  "corners": [[0,0],[40,0],[40,25],[0,25]],
+  "pillars": [
+    {"id":"P1","x":14,"y":12.5,"width":1.5,"depth":1.5,"height":10},
+    {"id":"P2","x":26,"y":12.5,"width":1.5,"depth":1.5,"height":10}
+  ],
+  "doors":   [{"id":"D1","wall":3,"offset":5,"width":3,"opens":"inside"}],
+  "windows": [
+    {"id":"W1","wall":0,"offset":8,"width":8},
+    {"id":"W2","wall":0,"offset":24,"width":8}
+  ]
+}

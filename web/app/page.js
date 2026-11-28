@@ -19,12 +19,12 @@ const EXAMPLE_REQUIREMENTS =
   "6 staff, 1 manager, 1 team lead, a meeting area for 6 people and a reception";
 
 // Turn anything that can go wrong into a list of plain sentences.
-async function callApi(path, body) {
+async function callApi(path, body, extraHeaders = {}) {
   let response;
   try {
     response = await fetch(`${API}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...extraHeaders },
       body: JSON.stringify(body),
     });
   } catch {
@@ -46,6 +46,31 @@ async function callApi(path, body) {
   return data;
 }
 
+// The user's own model and key are kept in this browser only. By default they are forgotten
+// when the tab closes (sessionStorage); "remember" keeps them on this device (localStorage).
+const STORE_KEY = "layout-agent-llm";
+function readStored() {
+  for (const store of ["sessionStorage", "localStorage"]) {
+    try {
+      const raw = window[store].getItem(STORE_KEY);
+      if (raw) return { ...JSON.parse(raw), remember: store === "localStorage" };
+    } catch {
+      /* storage blocked: ignore */
+    }
+  }
+  return { mode: "default", key: "", model: "", remember: false };
+}
+function writeStored({ mode, key, model, remember }) {
+  try {
+    window.sessionStorage.removeItem(STORE_KEY);
+    window.localStorage.removeItem(STORE_KEY);
+    if (mode === "default" && !key && !model) return;
+    (remember ? window.localStorage : window.sessionStorage).setItem(STORE_KEY, JSON.stringify({ mode, key, model }));
+  } catch {
+    /* storage blocked: the settings still work until the page is closed */
+  }
+}
+
 export default function Home() {
   const [roomJson, setRoomJson] = useState("");
   const [requirementsText, setRequirementsText] = useState(EXAMPLE_REQUIREMENTS);
@@ -56,6 +81,73 @@ export default function Home() {
   const [sample, setSample] = useState("");
   const [roomMode, setRoomMode] = useState("draw");     // "draw" (canvas) or "json" (paste)
   const [roomNote, setRoomNote] = useState("");
+  const [aiMode, setAiMode] = useState("default");   // "default" = built-in AI, "own" = the user's own account
+  const [userKey, setUserKey] = useState("");
+  const [userModel, setUserModel] = useState("");
+  const [remember, setRemember] = useState(false);
+  const [llmInfo, setLlmInfo] = useState(null);         // { default_model, default_available }
+  const [keyCheck, setKeyCheck] = useState(null);       // { ok, message }
+  const [checking, setChecking] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    const stored = readStored();
+    setAiMode(stored.mode === "own" ? "own" : "default");
+    setUserKey(stored.key || "");
+    setUserModel(stored.model || "");
+    setRemember(!!stored.remember);
+    fetch(`${API}/llm/info`).then((r) => r.json()).then(setLlmInfo).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!settingsOpen) return undefined;
+    const onKey = (e) => e.key === "Escape" && setSettingsOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settingsOpen]);
+
+  function saveLlm(next) {
+    const merged = { mode: aiMode, key: userKey, model: userModel, remember, ...next };
+    setAiMode(merged.mode);
+    setUserKey(merged.key);
+    setUserModel(merged.model);
+    setRemember(merged.remember);
+    setKeyCheck(null);
+    writeStored(merged);
+  }
+
+  const usingOwn = aiMode === "own" && userKey.trim().length > 0;
+
+  // Sent only when the user chose their own account; otherwise the app's built-in AI is used.
+  function llmHeaders() {
+    const headers = {};
+    if (aiMode !== "own") return headers;
+    if (userKey.trim()) headers["X-LLM-Key"] = userKey.trim();
+    if (userModel.trim()) headers["X-LLM-Model"] = userModel.trim();
+    return headers;
+  }
+
+  async function testKey() {
+    setChecking(true);
+    setKeyCheck(null);
+    try {
+      setKeyCheck(await callApi("/llm/check", {}, llmHeaders()));
+    } catch (list) {
+      setKeyCheck({ ok: false, message: (Array.isArray(list) ? list : ["Something unexpected went wrong."]).join(" ") });
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  // "My own AI account" without a key would silently use the built-in AI, so stop and explain.
+  function ownKeyMissing() {
+    if (aiMode === "own" && !userKey.trim()) {
+      setErrors(["You chose “My own AI account” but no key is pasted yet. Open “AI settings” (top right) and paste your key, or switch back to the built-in AI."]);
+      setSettingsOpen(true);
+      return true;
+    }
+    return false;
+  }
 
   // Show the drawing through a blob URL: the SVG is displayed as a picture, never run as page code.
   const svgUrl = useMemo(() => {
@@ -78,10 +170,11 @@ export default function Home() {
   }
 
   async function run(path, body) {
+    if (ownKeyMissing()) return undefined;
     setBusy(true);
     setErrors([]);
     try {
-      const data = await callApi(path, body);
+      const data = await callApi(path, body, llmHeaders());
       setResult(data);
       return data;
     } catch (list) {
@@ -117,10 +210,100 @@ export default function Home() {
 
   return (
     <main>
-      <h1>Interior layout agent</h1>
-      <p className="sub">
-        Paste a room, say what the office needs, and get a 2D layout that our own checker has verified.
-      </p>
+      <header className="topbar">
+        <div>
+          <h1>Interior layout agent</h1>
+          <p className="sub">
+            Draw a room, say what the office needs, and get a 2D layout that our own checker has verified.
+          </p>
+        </div>
+        <div className="settings-wrap">
+          <button type="button" className="chip" onClick={() => setSettingsOpen((o) => !o)}
+            aria-expanded={settingsOpen} aria-haspopup="dialog" data-testid="settings-button">
+            <span aria-hidden="true">⚙</span> AI settings
+            <span className={usingOwn ? "chip-state own" : "chip-state"}>{usingOwn ? "Your account" : "Built-in AI"}</span>
+          </button>
+          {settingsOpen && (
+            <div className="popover" role="dialog" aria-label="AI settings" data-testid="llm-settings">
+              <h2>Which AI should do the work?</h2>
+              <p className="hint">
+                The AI is the helper that decides where each desk and table goes. You do not need to change
+                anything: the built-in AI works straight away.
+              </p>
+
+              <label className={aiMode === "default" ? "choice picked" : "choice"}>
+                <input type="radio" name="ai-mode" checked={aiMode === "default"}
+                  onChange={() => saveLlm({ mode: "default" })} />
+                <span>
+                  <strong>Built-in AI (recommended)</strong>
+                  <small>Nothing to set up{llmInfo ? ` · model: ${llmInfo.default_model}` : ""}. It is shared by everyone
+                    who uses this app, so it can be slower when busy.</small>
+                </span>
+              </label>
+              {llmInfo && !llmInfo.default_available && (
+                <div className="box warn">This app has no built-in AI key set up yet. Please use your own account below.</div>
+              )}
+
+              <label className={aiMode === "own" ? "choice picked" : "choice"}>
+                <input type="radio" name="ai-mode" checked={aiMode === "own"}
+                  onChange={() => saveLlm({ mode: "own" })} />
+                <span>
+                  <strong>My own AI account</strong>
+                  <small>Use your own free Google Gemini account. Your usage is separate from everyone else&apos;s.</small>
+                </span>
+              </label>
+
+              {aiMode === "own" && (
+                <div className="own-box">
+                  <p className="hint" style={{ marginBottom: 6 }}><strong>How to get your key (about 1 minute):</strong></p>
+                  <ol className="how">
+                    <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a> and sign in with your Google account.</li>
+                    <li>Click <em>Create API key</em> and copy the long text it shows.</li>
+                    <li>Paste it in the box below.</li>
+                  </ol>
+                  <label htmlFor="llm-key">Your key <span className="hint">(like a password: do not share it)</span></label>
+                  <input id="llm-key" type="password" autoComplete="off" spellCheck={false} value={userKey}
+                    placeholder="Paste your key here" onChange={(e) => saveLlm({ key: e.target.value })} />
+
+                  <details>
+                    <summary>Advanced: choose a different AI model</summary>
+                    <p className="hint">Most people can skip this. Leave it empty to use {llmInfo ? llmInfo.default_model : "the default model"}.</p>
+                    <input id="llm-model" type="text" autoComplete="off" spellCheck={false} value={userModel}
+                      aria-label="AI model name" placeholder={llmInfo ? llmInfo.default_model : "gemini-3.5-flash-lite"}
+                      onChange={(e) => saveLlm({ model: e.target.value })} />
+                  </details>
+
+                  <label className="check">
+                    <input type="checkbox" checked={remember} onChange={(e) => saveLlm({ remember: e.target.checked })} />
+                    {" "}Remember my key on this computer <span className="hint">(only tick this on your own computer)</span>
+                  </label>
+
+                  <div className="row">
+                    <button type="button" onClick={testKey} disabled={checking || busy || !userKey.trim()}>
+                      {checking ? "Checking…" : "Check that it works"}
+                    </button>
+                    <button type="button" onClick={() => saveLlm({ key: "", model: "", remember: false, mode: "default" })}>
+                      Remove my key
+                    </button>
+                  </div>
+                  {keyCheck && (
+                    <div className={`box ${keyCheck.ok ? "ok" : "error"}`} role="status" data-testid="key-check">
+                      {keyCheck.message}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <p className="hint" style={{ marginTop: 12 }}>
+                Privacy: your key is sent to this app&apos;s server only to make your request. It is not saved there.
+              </p>
+              <div className="row">
+                <button type="button" className="primary" onClick={() => setSettingsOpen(false)}>Done</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </header>
 
       <div className="grid">
         <section className="card wide">
@@ -166,12 +349,12 @@ export default function Home() {
             onChange={(e) => setRequirementsText(e.target.value)} />
           <div className="row">
             <button className="primary" onClick={generate} disabled={busy || !roomJson.trim()}>
-              {busy ? "Working… this can take a minute" : "Generate layout"}
+              {busy ? "Working… this can take a few minutes" : "Generate layout"}
             </button>
           </div>
           {busy && (
             <div className="box info" role="status">
-              The AI is placing furniture and running the checker after each step. Please wait.
+              The AI is placing furniture and running the checker after each step. On the free Gemini tier the calls are spaced out to stay under its limit of 15 per minute, so a run can take a few minutes. Please wait.
             </div>
           )}
           {errors.length > 0 && (
@@ -204,6 +387,9 @@ export default function Home() {
                 <strong>Notes:</strong>
                 <ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
               </div>
+            )}
+            {result.llm && (
+              <p className="sub" data-testid="llm-used">Made with {result.llm.source}, model {result.llm.model}.</p>
             )}
             <div style={{ height: 12 }} />
             {svgUrl && <img className="layout-img" src={svgUrl} alt="Drawn floor plan with the furniture layout" />}

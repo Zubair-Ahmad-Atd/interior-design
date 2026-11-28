@@ -20,11 +20,8 @@ from interior_agent.catalog import CATALOG, PlacedItem, footprint
 from interior_agent.checker import EPS, MIN_GAP_FT, check_layout
 from interior_agent.draw import draw_room
 from interior_agent.geometry import at, door_geometry, door_swing_polygon, wall_frame
-from interior_agent.requirements import Requirements
+from interior_agent.requirements import LOUNGE_SOFAS, SEATS_PER_TABLE, Requirements
 from interior_agent.room import Room, floor_polygon, load_room, pillar_box, validate_room
-
-SEATS_PER_TABLE = 6     # one catalog meeting table seats 6
-LOUNGE_SOFAS = 2        # a lounge is two sofas
 
 STANDARD_REQUEST = Requirements(
     staff=6, managers=1, team_leads=1, meeting_seats=6, reception=True, lounge=False,

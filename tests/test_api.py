@@ -207,3 +207,95 @@ def test_a_room_in_metres_is_refused_with_an_explanation(tmp_path):
     r = client(ScriptedLLM([]), tmp_path).post("/layout", json={"room_json": json.dumps(room),
                                                                  "requirements_text": SENTENCE})
     assert r.status_code == 400 and "feet" in r.json()["errors"][0]          # not a crash
+
+
+# ---------- the user's own key and model ----------
+
+SECRET = "AIzaSyDUMMY-secret-key-1234567890"
+
+
+def recording_factory(llm, seen):
+    def factory(**kwargs):
+        seen.append(kwargs)
+        return llm
+    return factory
+
+
+def post_layout(app, **headers):
+    return TestClient(app).post("/layout", json={"room_json": ROOM_TEXT, "requirements_text": SENTENCE},
+                                headers=headers)
+
+
+def test_without_headers_the_project_default_is_used(tmp_path):
+    seen = []
+    r = post_layout(create_app(recording_factory(good_llm(), seen), log_dir=tmp_path))
+    assert r.status_code == 200 and seen == [{}]
+    assert r.json()["llm"]["source"] == "project default"
+
+
+def test_a_users_key_and_model_are_passed_to_the_model_factory(tmp_path):
+    seen = []
+    r = post_layout(create_app(recording_factory(good_llm(), seen), log_dir=tmp_path),
+                    **{"X-LLM-Key": SECRET, "X-LLM-Model": "gemini-3.5-flash"})
+    assert r.status_code == 200 and seen == [{"api_key": SECRET, "model": "gemini-3.5-flash"}]
+    assert r.json()["llm"]["source"] == "your own key"
+
+
+def test_a_key_alone_uses_the_project_model_name(tmp_path):
+    seen = []
+    post_layout(create_app(recording_factory(good_llm(), seen), log_dir=tmp_path), **{"X-LLM-Key": SECRET})
+    assert seen == [{"api_key": SECRET, "model": None}]
+
+
+def test_the_key_never_appears_in_the_answer_or_the_logs(tmp_path):
+    r = post_layout(create_app(recording_factory(good_llm(), []), log_dir=tmp_path), **{"X-LLM-Key": SECRET})
+    assert SECRET not in r.text
+    logs = "".join(p.read_text(encoding="utf-8") for p in tmp_path.glob("*.jsonl"))
+    assert logs and SECRET not in logs
+
+
+def test_an_error_message_that_contains_the_key_is_scrubbed(tmp_path):
+    llm = ScriptedLLM([], json_replies=[LLMError(f"bad key {SECRET} rejected")])
+    r = post_layout(create_app(lambda **kw: llm, log_dir=tmp_path), **{"X-LLM-Key": SECRET})
+    assert r.status_code == 502 and SECRET not in r.text and "[your key]" in r.text
+
+
+@pytest.mark.parametrize("headers, expected", [
+    ({"X-LLM-Model": "gemini-3.5-flash"}, "only works together with your own API key"),
+    ({"X-LLM-Key": "short"}, "looks wrong"),
+    ({"X-LLM-Key": "has space inside the key"}, "looks wrong"),
+    ({"X-LLM-Key": SECRET, "X-LLM-Model": "bad model!;rm"}, "model name"),
+])
+def test_bad_key_or_model_values_are_refused_before_any_model_call(tmp_path, headers, expected):
+    llm = ScriptedLLM([])
+    r = post_layout(create_app(lambda **kw: llm, log_dir=tmp_path), **headers)
+    assert r.status_code == 400 and expected in r.json()["errors"][0] and llm.calls_made == 0
+
+
+def test_edit_also_accepts_the_users_key(tmp_path):
+    seen = []
+    app = create_app(recording_factory(ScriptedLLM([say("Nothing to change.")]), seen), log_dir=tmp_path)
+    TestClient(app).post("/layout/edit", headers={"X-LLM-Key": SECRET}, json={
+        "room_json": ROOM_TEXT, "requirements": STANDARD_REQUEST.model_dump(), "items": [],
+        "change_text": "move the table"})
+    assert seen == [{"api_key": SECRET, "model": None}]
+
+
+def test_llm_check_reports_a_working_key(tmp_path):
+    llm = ScriptedLLM([], json_replies=['{"ok": true}'])
+    r = TestClient(create_app(lambda **kw: llm, log_dir=tmp_path)).post("/llm/check", headers={"X-LLM-Key": SECRET})
+    assert r.status_code == 200 and r.json()["ok"] and r.json()["source"] == "your own key"
+
+
+def test_llm_check_explains_a_rejected_key_without_leaking_it(tmp_path):
+    llm = ScriptedLLM([], json_replies=[LLMError(f"Gemini did not accept the API key {SECRET}.")])
+    r = TestClient(create_app(lambda **kw: llm, log_dir=tmp_path)).post("/llm/check", headers={"X-LLM-Key": SECRET})
+    assert r.status_code == 200 and not r.json()["ok"] and SECRET not in r.text
+
+
+def test_llm_info_names_the_default_model_but_no_secret(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", SECRET)
+    monkeypatch.setenv("GEMINI_MODEL", "my-default")
+    r = TestClient(create_app(lambda **kw: None, log_dir=tmp_path)).get("/llm/info")
+    assert r.json() == {"default_model": "my-default", "default_available": True}
+    assert SECRET not in r.text

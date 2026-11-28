@@ -7,7 +7,12 @@ wheels/
 *.egg-info
 
 # Virtual environments
-.venv
+.venv/
 
 # api keys
 .env
+# system files
+logs/
+outputs/
+web/node_modules/
+web/.next/

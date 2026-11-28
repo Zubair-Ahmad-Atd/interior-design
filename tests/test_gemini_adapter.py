@@ -31,7 +31,7 @@ def reply(*parts):
 
 
 def make(responses):
-    llm = GeminiLLM(api_key="not-a-real-key", model="gemini-3.5-flash-lite", thinking="medium")
+    llm = GeminiLLM(api_key="not-a-real-key", model="gemini-3.5-flash-lite", thinking="medium", rpm=0)
     llm.client = StubClient(responses)
     return llm
 
@@ -202,3 +202,95 @@ def test_thinking_level_comes_from_the_environment(monkeypatch):
     monkeypatch.setenv("GEMINI_THINKING", "extreme")
     with pytest.raises(LLMError, match="GEMINI_THINKING"):
         llm_module.load_thinking_level()
+
+
+# ---------- rate limits: pace our calls and obey "retry in N s" ----------
+
+def quota_error(text, code=429):
+    return errors.APIError(code, {"error": {"message": text, "status": "RESOURCE_EXHAUSTED"}})
+
+
+def test_a_per_minute_limit_waits_as_long_as_gemini_asks_then_succeeds(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(llm_module.time, "sleep", sleeps.append)
+    limit = quota_error("Quota exceeded ... PerMinutePerProjectPerModel-FreeTier. Please retry in 29.598412713s.")
+    llm = make([limit, reply(types.Part(text="fine"))])
+    assert llm.new_chat("s", TOOLS).send("q").text == "fine"
+    assert sleeps == [pytest.approx(30.598, abs=0.01)]                       # asked 29.6 s, we wait that plus a second
+
+
+def test_the_wait_is_capped(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(llm_module.time, "sleep", sleeps.append)
+    llm = make([quota_error("Please retry in 600s."), reply(types.Part(text="ok"))])
+    llm.new_chat("s", TOOLS).send("q")
+    assert sleeps == [llm_module.MAX_WAIT_S]
+
+
+def test_a_daily_limit_is_not_retried_and_is_explained(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(llm_module.time, "sleep", sleeps.append)
+    llm = make([quota_error("Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier. Please retry in 40000s.")])
+    with pytest.raises(LLMError) as caught:
+        llm.new_chat("s", TOOLS).send("q")
+    assert sleeps == [] and len(llm.client.models.requests) == 1
+    message = str(caught.value)
+    assert "code 429" in message and "daily" in message and "Pacific" in message and len(message) < 400
+
+
+def test_a_minute_limit_that_keeps_failing_ends_with_a_short_sentence(monkeypatch):
+    monkeypatch.setattr(llm_module.time, "sleep", lambda seconds: None)
+    llm = make([quota_error("PerMinute ... Please retry in 5s.")] * llm_module.MAX_ATTEMPTS)
+    with pytest.raises(LLMError) as caught:
+        llm.new_chat("s", TOOLS).send("q")
+    message = str(caught.value)
+    assert "too many requests per minute" in message and "GEMINI_RPM" in message and len(message) < 300
+
+
+def test_calls_are_spaced_to_stay_under_the_per_minute_budget(monkeypatch):
+    clock = {"now": 100.0}
+    slept = []
+    monkeypatch.setattr(llm_module.time, "monotonic", lambda: clock["now"])
+    monkeypatch.setattr(llm_module.time, "sleep", lambda s: (slept.append(s), clock.__setitem__("now", clock["now"] + s)))
+    llm = make([reply(types.Part(text="a")), reply(types.Part(text="b")), reply(types.Part(text="c"))])
+    llm.rpm = 12                                                              # one call every 5 seconds
+    chat = llm.new_chat("s", TOOLS)
+    for _ in range(3):
+        chat.send("q")
+    assert len(slept) == 2 and all(s == pytest.approx(5.0) for s in slept)    # nothing before the first call
+
+
+def test_no_waiting_when_the_budget_is_off(monkeypatch):
+    slept = []
+    monkeypatch.setattr(llm_module.time, "sleep", slept.append)
+    llm = make([reply(types.Part(text="a")), reply(types.Part(text="b"))])
+    chat = llm.new_chat("s", TOOLS)
+    chat.send("q"); chat.send("q")
+    assert slept == []
+
+
+def test_rpm_setting_from_the_environment(monkeypatch):
+    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: False)
+    monkeypatch.delenv("GEMINI_RPM", raising=False)
+    assert llm_module.load_rpm() == llm_module.DEFAULT_RPM
+    monkeypatch.setenv("GEMINI_RPM", "0")
+    assert llm_module.load_rpm() == 0
+    for bad in ("fast", "-3"):
+        monkeypatch.setenv("GEMINI_RPM", bad)
+        with pytest.raises(LLMError, match="GEMINI_RPM"):
+            llm_module.load_rpm()
+
+
+def test_a_users_key_works_even_when_the_project_has_no_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.setattr("dotenv.find_dotenv", lambda **kw: "")
+    llm = GeminiLLM(api_key="user-key-123456", thinking="medium", rpm=0)
+    assert llm.model == llm_module.default_model()
+
+
+def test_key_and_model_errors_get_plain_sentences():
+    key_error = errors.ClientError(400, {"error": {"message": "API key not valid. Please pass a valid API key."}})
+    assert "did not accept the API key" in llm_module._describe_api_error(key_error, "m")
+    missing = errors.ClientError(404, {"error": {"message": "models/zzz is not found"}})
+    assert 'does not know a model called "zzz"' in llm_module._describe_api_error(missing, "zzz")

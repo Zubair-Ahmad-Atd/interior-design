@@ -23,7 +23,12 @@ Open PowerShell in the project folder (the one with `pyproject.toml`).
    ```
    GEMINI_API_KEY=your-key-here
    GEMINI_MODEL=gemini-3.5-flash-lite
+   GEMINI_THINKING=medium
+   GEMINI_RPM=12
    ```
+   `GEMINI_THINKING` (`minimal`, `low`, `medium` or `high`) is how hard the model thinks before each step; `medium` suits the agent.
+   `GEMINI_RPM` is the most model calls per minute the program allows itself. The free tier allows 15 per minute per model, and one run makes many calls, so the program spaces them out (a run then takes a few minutes). On a paid account set `GEMINI_RPM=0` to remove the spacing.
+   Restart the backend after any change to `.env`.
    Never commit `.env` and never share the key. It must be listed in `.gitignore`.
 3. Install the web page packages:
    ```powershell
@@ -31,6 +36,22 @@ Open PowerShell in the project folder (the one with `pyproject.toml`).
    npm install
    cd ..
    ```
+
+## Bring your own model and key (optional)
+
+On the page, click **AI settings** at the top right. Choose **Built-in AI** (the default, nothing to set up) or **My own AI account** and follow the three steps shown to get and paste a free Gemini key.
+
+- Built-in AI: the project's own key and model from `.env` are used.
+- Paste your own Gemini key (from Google AI Studio) to use your own quota. You can also type a model name; a model name needs your key too, so nobody can pick a model on the project's key.
+- **Test** makes one tiny model call so a wrong key or model name shows up before a long run.
+- **Clear** removes both. By default they are kept for this browser tab only. "Remember on this device" keeps them in this browser until you clear them.
+
+How it works: the page sends the key in the `X-LLM-Key` header (and the model in `X-LLM-Model`) with `/layout`, `/layout/edit` and `/llm/check`. The backend uses it for that one request. It is never stored, written to the logs, or sent back (error messages have it removed). If you host the backend, use HTTPS so the key is protected on the way. The result shows "Made with your own key" or "Made with project default".
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /llm/info` | The project's default model name and whether a default key exists (no secrets) |
+| `POST /llm/check` | One tiny model call with the headers above |
 
 ## Start the backend (terminal 1)
 
@@ -50,13 +71,39 @@ Open http://localhost:3000.
 
 ## Use it
 
-1. Pick a sample room (or paste your own room JSON).
+1. Draw the room on the canvas (see "Draw the room on the canvas" below), or choose "Paste JSON" and pick a sample room or paste your own.
 2. Type what the office needs, for example: `6 staff, 1 manager, 1 team lead, a meeting area for 6 people and a reception`.
 3. Press **Generate layout**. A run can take a minute because the AI places furniture and the checker runs after each step.
 4. Read the drawing and the explanation. **Download SVG** saves the picture.
 5. To change something, type it in the change box (for example `move the meeting room next to the window`) and press **Apply change**. The result is checked again.
 
 If the requirements miss a number (for example "a meeting room" with no seat count), the page asks a question instead of guessing. Answer it in the requirements box and generate again.
+
+## Draw the room on the canvas
+
+The canvas is the "Draw on canvas" tab in step 1. The backend must be running, because **Done** checks the room with the same Phase 1 validation the agent uses.
+
+1. **Outline.** With "Draw outline" selected, click once per corner. Corners snap to a 0.5 ft grid and each wall shows its length. Click the first corner again (or press **Close shape**) to finish. Clockwise or counter-clockwise, starting anywhere, is fine: the export puts the corners in the standard order and renumbers doors and windows to match.
+2. **Wall length.** Choose "Select / edit", click a wall, type its exact length and press Enter. The far end of the wall moves. With "Keep right angles" ticked (the default) the next wall moves along if it meets this one at 90 degrees, so a rectangle stays a rectangle.
+3. **Pillars, doors, windows.** Choose the tool, then click inside the room (pillar) or on a wall (door, window). A side panel opens with the numbers: pillar x, y, width, depth, height; door and window wall, offset from the wall's start corner, width, and for a door whether it opens inside or outside. Doors and windows are always attached to a wall.
+4. **Move things.** In "Select / edit" you can drag corners and pillars (they snap to the grid). Delete removes the selected item, Ctrl+Z or **Undo** takes a step back, **Clear** starts again (Undo brings it back).
+5. **Done.** Runs the validation. Errors appear beside the canvas in plain words. A shape that crosses itself is drawn in red straight away, and **Export JSON** stays disabled until the room passes and has not changed since.
+6. **Export and import.** **Export JSON** saves `room.json` in the same format as the sample rooms. **Import room file** loads such a file back (and validates it). A valid room is also used automatically as the room for step 2.
+
+The canvas works in feet only (the furniture catalog is in feet). A room file that says `"unit": "m"` is refused with an explanation.
+
+### Why Konva and not Fabric.js
+
+I did not build the page with both, so this comes from how each library is designed, not from a side-by-side test.
+
+| | Konva (`react-konva`) | Fabric.js |
+|---|---|---|
+| Style | Shapes are React components, so the picture is drawn from the room data in React state. | An object model you create and change with method calls, separate from React state. |
+| Built in | Layers, hit testing, dragging, drag snapping. | Selection handles, resize and rotate, grouping, text editing, free drawing, SVG import and export. |
+| React | Official binding. | No official binding; you connect it yourself. |
+| Fit for this page | The room is data (corners, pillars, openings) that must stay the single source of truth, and the numbers are edited in normal React panels. | Better if users should freely scale and rotate furniture with handles, or import SVG floor plans. |
+
+We use Konva because the room JSON is the truth and the canvas just draws it. If Phase 8 or later needs handle-based editing of furniture, Fabric.js is worth trying then.
 
 ## Errors you may see
 
@@ -66,7 +113,8 @@ If the requirements miss a number (for example "a meeting room" with no seat cou
 | The room text is not valid JSON | Fix the JSON. The message gives the line and column. |
 | Room data problem at ... | A field is missing or has the wrong type. The message names the field. |
 | The AI model is not set up | Check `.env` (see setup step 2). |
-| The AI model failed | The model service is busy or your quota is used up. Wait and try again. |
+| The AI model failed (code 429) | Rate limit. "Too many requests per minute": wait a minute (the program already waits and retries when Gemini says how long). "Daily quota used up": it resets at midnight Pacific time (about 13:00 in Pakistan), or switch model or enable billing. |
+| The AI model failed | The model service is busy or unreachable. Wait and try again. |
 | Stopped after 25 steps | The AI could not finish. The best layout so far is drawn and the checker problems are listed. |
 
 ## If the backend runs on another address
@@ -79,7 +127,10 @@ on ports 3000 only (see `FRONTEND_ORIGINS` in `src/interior_agent/api.py`).
 
 ```powershell
 uv run pytest
+cd web
+npm test
 ```
+`npm test` checks the canvas geometry (snapping, wall lengths, corner order, crossing, export and import) with Node's built-in test runner.
 The tests use a scripted stand-in for the AI, so they need no key and no internet.
 To also test against the real model (uses your quota):
 ```powershell
@@ -92,6 +143,7 @@ $env:RUN_LIVE = "1"; uv run pytest tests/test_live.py -s
 |---|---|---|
 | `POST /layout` | `room_json` (text), `requirements_text` | `ok`, `message`, `question`, `requirements`, `items`, `svg`, `explanation`, `warnings`, `steps`, `checker_passed`, `problems` |
 | `POST /layout/edit` | `room_json`, `requirements`, `items`, `change_text` | same as above |
+| `POST /room/validate` | `room_json` | `valid`, `errors`, `area_sqft`, `wall_lengths_ft` (always code 200) |
 | `GET /health` | | `{"status": "ok"}` |
 
 User mistakes come back as `{"errors": ["plain sentence", ...]}` with code 400 (503 or 502 if the AI model is unavailable).

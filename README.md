@@ -148,3 +148,15 @@ $env:RUN_LIVE = "1"; uv run pytest tests/test_live.py -s
 
 User mistakes come back as `{"errors": ["plain sentence", ...]}` with code 400 (503 or 502 if the AI model is unavailable).
 Every run writes a step-by-step log to `logs/api_*.jsonl`.
+
+
+## Input form and text box (Phase 2)
+
+Step 2 of the page has two ways to say what the office needs, and you can use both:
+
+- **Form**: + and - buttons for staff desks, managers, team leads and meeting seats, and Yes/No switches for reception and lounge. A warning appears when the items would fill more than 60% of the floor.
+- **Text box**: type a sentence and press *Fill the form from my text* to set the numbers (this needs the AI). Anything else you type, such as "keep the window side free", is sent to the AI planner as extra wishes.
+
+Untick *Use the AI planner* for an instant layout from the built-in rule-based planner. The form also falls back to this planner when no AI key is set up.
+
+Test it: `uv run pytest` and, in the `web` folder, `npm test`.

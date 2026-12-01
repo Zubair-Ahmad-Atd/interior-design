@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
+import { applyParsed, buildLayoutBody, emptyForm, isEmpty, peopleCount, setCount, stepCount, toggleField } from "../lib/form.mjs";
 
 // The canvas needs the browser, so it is loaded on the client only (no server rendering).
 const RoomEditor = dynamic(() => import("./RoomEditor"), {
@@ -15,7 +16,7 @@ const SAMPLES = [
   { label: "L-shaped room", file: "l_shape.json" },
   { label: "Room with pillars", file: "pillars.json" },
 ];
-const EXAMPLE_REQUIREMENTS =
+const EXAMPLE_TEXT =
   "6 staff, 1 manager, 1 team lead, a meeting area for 6 people and a reception";
 
 // Turn anything that can go wrong into a list of plain sentences.
@@ -73,7 +74,13 @@ function writeStored({ mode, key, model, remember }) {
 
 export default function Home() {
   const [roomJson, setRoomJson] = useState("");
-  const [requirementsText, setRequirementsText] = useState(EXAMPLE_REQUIREMENTS);
+  const [requirementsText, setRequirementsText] = useState("");   // the text box
+  const [fields, setFields] = useState([]);              // the form's rows, from GET /catalog
+  const [form, setForm] = useState({});                  // the form's numbers
+  const [useAi, setUseAi] = useState(true);
+  const [fill, setFill] = useState(null);                // how full the floor would be
+  const [formNote, setFormNote] = useState("");
+  const [parsing, setParsing] = useState(false);
   const [changeText, setChangeText] = useState("");
   const [result, setResult] = useState(null);
   const [errors, setErrors] = useState([]);
@@ -97,7 +104,28 @@ export default function Home() {
     setUserModel(stored.model || "");
     setRemember(!!stored.remember);
     fetch(`${API}/llm/info`).then((r) => r.json()).then(setLlmInfo).catch(() => {});
+    fetch(`${API}/catalog`).then((r) => r.json()).then((c) => {
+      setFields(c.requirement_fields);
+      setForm(emptyForm(c.requirement_fields));
+    }).catch(() => {});
   }, []);
+
+  // The warning under the form: how much of the floor the request would fill.
+  useEffect(() => {
+    if (!roomJson.trim() || !fields.length || isEmpty(form)) { setFill(null); return undefined; }
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(`${API}/requirements/check`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ room_json: roomJson, requirements: form }),
+        });
+        setFill(r.ok ? await r.json() : null);
+      } catch {
+        setFill(null);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [roomJson, form, fields]);
 
   useEffect(() => {
     if (!settingsOpen) return undefined;
@@ -169,8 +197,8 @@ export default function Home() {
     }
   }
 
-  async function run(path, body) {
-    if (ownKeyMissing()) return undefined;
+  async function run(path, body, { needsAi = true } = {}) {
+    if (needsAi && ownKeyMissing()) return undefined;
     setBusy(true);
     setErrors([]);
     try {
@@ -184,8 +212,34 @@ export default function Home() {
     }
   }
 
-  const generate = () =>
-    run("/layout", { room_json: roomJson, requirements_text: requirementsText });
+  async function generate() {
+    const built = buildLayoutBody({ roomJson, form, text: requirementsText, useAi });
+    if (built.error) { setErrors([built.error]); return; }
+    setFormNote("");
+    await run("/layout", built.body, { needsAi: useAi });
+  }
+
+  // The chat box: read the sentence and fill the form, so the numbers can be checked before generating.
+  async function fillFromText() {
+    if (ownKeyMissing()) return;
+    setParsing(true);
+    setErrors([]);
+    setFormNote("");
+    try {
+      const data = await callApi("/requirements/parse", { text: requirementsText }, llmHeaders());
+      if (data.requirements) {
+        setForm(applyParsed(fields, form, data.requirements));
+        setRequirementsText("");
+        setFormNote("The form was filled from your text. Check the numbers, then press Generate.");
+      } else {
+        setFormNote(data.question || "I could not read that. Please add more detail.");
+      }
+    } catch (list) {
+      setErrors(Array.isArray(list) ? list : ["Something unexpected went wrong."]);
+    } finally {
+      setParsing(false);
+    }
+  }
 
   async function applyChange() {
     const data = await run("/layout/edit", {
@@ -342,17 +396,76 @@ export default function Home() {
           {roomNote && roomMode === "draw" && <div className="box ok" role="status" data-testid="room-note">{roomNote}</div>}
         </section>
 
-        <section className="card">
+        <section className="card wide">
           <h2>2. What the office needs</h2>
-          <label htmlFor="req">Requirements</label>
-          <textarea id="req" value={requirementsText}
-            onChange={(e) => setRequirementsText(e.target.value)} />
+          <p className="hint">Use the form, the text box, or both. The form sets the numbers; the text box is for anything extra.</p>
+          <div className="two-col">
+            <div>
+              <h3 className="col-title">Form</h3>
+              {fields.length === 0 && <p className="hint">Loading the form… (is the backend running?)</p>}
+              {fields.map((f) => (
+                <div className="stepper-row" key={f.key}>
+                  <div className="stepper-text">
+                    <strong>{f.label}</strong>
+                    <small>{f.help}</small>
+                  </div>
+                  {f.kind === "count" ? (
+                    <div className="stepper" role="group" aria-label={f.label}>
+                      <button type="button" aria-label={`Fewer ${f.label}`} onClick={() => setForm(stepCount(form, f, -1))}
+                        disabled={form[f.key] <= f.min}>−</button>
+                      <input type="text" inputMode="numeric" aria-label={`${f.label} number`} value={form[f.key] ?? 0}
+                        onChange={(e) => setForm(setCount(form, f, e.target.value))} data-testid={`count-${f.key}`} />
+                      <button type="button" aria-label={`More ${f.label}`} onClick={() => setForm(stepCount(form, f, 1))}
+                        disabled={form[f.key] >= f.max}>+</button>
+                    </div>
+                  ) : (
+                    <button type="button" role="switch" aria-checked={!!form[f.key]} aria-label={f.label}
+                      className={form[f.key] ? "switch on" : "switch"} onClick={() => setForm(toggleField(form, f.key))}
+                      data-testid={`toggle-${f.key}`}>{form[f.key] ? "Yes" : "No"}</button>
+                  )}
+                </div>
+              ))}
+              {fields.length > 0 && (
+                <p className="people" data-testid="people">
+                  People in the office: <strong>{peopleCount(form)}</strong> <small>(staff + managers + team leads)</small>
+                </p>
+              )}
+              {fill && fill.level === "too_big" && <div className="box error" role="alert" data-testid="fill-warning">{fill.message}</div>}
+              {fill && fill.level === "crowded" && <div className="box warn" role="status" data-testid="fill-warning">{fill.message}</div>}
+              {fill && fill.level === "ok" && (
+                <p className="hint" data-testid="fill-ok">The items would use about {fill.fill_percent}% of the {fill.area_sqft} sq ft floor.</p>
+              )}
+            </div>
+
+            <div>
+              <h3 className="col-title">Text box</h3>
+              <label htmlFor="req">Extra wishes, or a sentence</label>
+              <textarea id="req" value={requirementsText} placeholder={`For example: ${EXAMPLE_TEXT}`}
+                onChange={(e) => setRequirementsText(e.target.value)} maxLength={1000} />
+              <p className="hint">
+                Type a sentence and press <em>Fill the form</em> to set the numbers. Anything else, such as
+                “keep the window side free”, is sent to the AI as extra wishes when you generate.
+              </p>
+              <div className="row">
+                <button type="button" onClick={fillFromText} disabled={parsing || busy || !requirementsText.trim()}
+                  data-testid="fill-form">{parsing ? "Reading…" : "Fill the form from my text"}</button>
+              </div>
+              {formNote && <div className="box info" role="status" data-testid="form-note">{formNote}</div>}
+
+              <label className="check" style={{ marginTop: 16 }}>
+                <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} data-testid="use-ai" />
+                <span>Use the AI planner <span className="hint">(slower, explains in detail, reads your extra wishes).
+                  Untick for an instant layout from the built-in planner, with no AI.</span></span>
+              </label>
+            </div>
+          </div>
+
           <div className="row">
-            <button className="primary" onClick={generate} disabled={busy || !roomJson.trim()}>
-              {busy ? "Working… this can take a few minutes" : "Generate layout"}
+            <button className="primary" onClick={generate} disabled={busy || !roomJson.trim()} data-testid="generate">
+              {busy ? (useAi ? "Working… this can take a few minutes" : "Working…") : "Generate layout"}
             </button>
           </div>
-          {busy && (
+          {busy && useAi && (
             <div className="box info" role="status">
               The AI is placing furniture and running the checker after each step. On the free Gemini tier the calls are spaced out to stay under its limit of 15 per minute, so a run can take a few minutes. Please wait.
             </div>
@@ -366,7 +479,7 @@ export default function Home() {
           {result && result.question && (
             <div className="box warn" role="status">
               <strong>One more detail needed:</strong> {result.question}
-              <div>Add the answer to the requirements box and press Generate again.</div>
+              <div>Add the answer to the form or the text box and press Generate again.</div>
             </div>
           )}
         </section>
@@ -389,7 +502,7 @@ export default function Home() {
               </div>
             )}
             {result.llm && (
-              <p className="sub" data-testid="llm-used">Made with {result.llm.source}, model {result.llm.model}.</p>
+              <p className="sub" data-testid="llm-used">Made with {result.llm.source}{result.llm.model ? `, model ${result.llm.model}` : ""}.</p>
             )}
             <div style={{ height: 12 }} />
             {svgUrl && <img className="layout-img" src={svgUrl} alt="Drawn floor plan with the furniture layout" />}

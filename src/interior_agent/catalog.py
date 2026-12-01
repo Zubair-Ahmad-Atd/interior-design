@@ -48,3 +48,12 @@ def footprint(item: PlacedItem) -> Polygon:
     shape = box(-size.width / 2, -size.depth / 2, size.width / 2, size.depth / 2)
     shape = rotate(shape, item.rotation, origin=(0, 0))
     return translate(shape, item.x, item.y)
+
+
+def catalog_listing() -> list[dict]:
+    """Every item type with its size in feet. The form, the editor and the 3D view all read this."""
+    return [
+        {"type": kind, "label": f.label, "width_ft": f.width, "depth_ft": f.depth,
+         "area_sqft": round(f.width * f.depth, 2)}
+        for kind, f in CATALOG.items()
+    ]

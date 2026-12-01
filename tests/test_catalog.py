@@ -56,3 +56,35 @@ def test_unknown_type_is_rejected():
 
 def test_describe_names_id_and_type():
     assert describe(PlacedItem(id="desk1", type="team_desk", x=0, y=0)) == "desk1 (Team desk)"
+
+
+# ---------- Phase 1: the listing every screen reads ----------
+
+def test_listing_has_every_item_type_with_its_size_in_feet():
+    from interior_agent.catalog import catalog_listing
+    listing = catalog_listing()
+    assert [row["type"] for row in listing] == list(CATALOG)
+    sofa = next(row for row in listing if row["type"] == "sofa")
+    assert sofa == {"type": "sofa", "label": "Sofa", "width_ft": 6, "depth_ft": 3, "area_sqft": 18}
+
+
+def test_every_item_the_requirements_can_ask_for_is_in_the_catalog():
+    from interior_agent.requirements import Requirements, required_counts
+    assert set(required_counts(Requirements())) <= set(CATALOG)
+
+
+def test_form_rows_match_the_requirements_fields_exactly():
+    from interior_agent.requirements import Requirements, requirement_fields
+    rows = requirement_fields()
+    assert [r["key"] for r in rows] == list(Requirements.model_fields)
+    assert all(r["item"] in CATALOG for r in rows)
+    assert {r["kind"] for r in rows} == {"count", "toggle"}
+
+
+def test_requirements_reject_negative_and_silly_numbers():
+    from interior_agent.requirements import MAX_COUNT, Requirements
+    with pytest.raises(ValidationError):
+        Requirements(staff=-1)
+    with pytest.raises(ValidationError):
+        Requirements(meeting_seats=MAX_COUNT + 1)
+    assert Requirements(staff=MAX_COUNT).staff == MAX_COUNT

@@ -5,6 +5,9 @@ POST /layout       room JSON + the form's numbers and/or the text box  ->  layou
                    both: the form gives the numbers and the text is extra wishes)
 GET  /catalog      item types with sizes in feet, the form's rows, and the fixed rules
 POST /layout/edit  current layout + change text   ->  new layout
+POST /layout/check   room + items  ->  the checker's problems in plain words (the editor calls it after every move)
+POST /layout/snap    room + items + one item id  ->  the nearest free spot for that item
+POST /layout/svg     room + items  ->  the drawing of the current layout
 POST /requirements/parse  a sentence  ->  the form's numbers (the chat box fills the form)
 POST /requirements/check  room + form numbers  ->  how full the floor would be (the warning)
 POST /llm/check    try the model (and the user's own key, if sent) with one tiny call
@@ -43,6 +46,7 @@ from interior_agent.parser import parse_requirements
 from interior_agent.requirements import (AREA_WARNING_RATIO, LOUNGE_SOFAS, MAX_COUNT, SEATS_PER_TABLE,
                                          Requirements, requirement_fields)
 from interior_agent.room import Room, floor_polygon, validate_room, wall_length
+from interior_agent.tools import Workspace
 from interior_agent.verify import fill_report
 
 LOG_DIR = Path("logs")
@@ -72,6 +76,15 @@ class FillRequest(BaseModel):
 
 class RoomRequest(BaseModel):
     room_json: str
+
+
+class LayoutItems(BaseModel):
+    room_json: str
+    items: list[PlacedItem] = Field(max_length=300)
+
+
+class SnapRequest(LayoutItems):
+    item_id: str
 
 
 class EditRequest(BaseModel):
@@ -292,6 +305,40 @@ def create_app(llm_factory: Callable[..., LLM] | None = None, log_dir: Path = LO
             return {"valid": False, "errors": e.errors, "area_sqft": None, "wall_lengths_ft": []}
         return {"valid": True, "errors": [], "area_sqft": round(floor_polygon(room).area, 1),
                 "wall_lengths_ft": [round(wall_length(room, n), 2) for n in range(len(room.corners))]}
+
+    @app.post("/layout/check")
+    def check_items(body: LayoutItems):
+        """The same checker as before, for a layout the user edited by hand. No AI is used."""
+        room = read_room(body.room_json)
+        result = check_layout(room, body.items)
+        return {"passed": result.passed, "item_count": len(body.items),
+                "problems": [{"rule": p.rule, "item_ids": list(p.item_ids), "message": p.message}
+                             for p in result.problems],
+                "failing_ids": sorted(result.failing_ids)}
+
+    @app.post("/layout/snap")
+    def snap(body: SnapRequest):
+        """Move one item to the closest spot where it breaks no rule (the other items stay put)."""
+        room = read_room(body.room_json)
+        item = next((i for i in body.items if i.id == body.item_id), None)
+        if item is None:
+            raise UserError([f"There is no item with the id '{body.item_id}' in this layout."])
+        others = [i for i in body.items if i.id != item.id]
+        if not any(item.id in p.item_ids for p in check_layout(room, body.items).problems):
+            return {"ok": True, "moved": False, "item": item.model_dump(),
+                    "message": f"{item.id} is already in a valid spot."}
+        spot = Workspace(room, body.items).nearest_free_spot(item, others)
+        if spot is None:
+            return {"ok": False, "moved": False, "item": item.model_dump(),
+                    "message": f"No free spot was found for {item.id}. Try removing or moving another item first."}
+        moved = item.model_copy(update=spot)
+        return {"ok": True, "moved": True, "item": moved.model_dump(),
+                "message": f"{item.id} was moved to the nearest free spot."}
+
+    @app.post("/layout/svg")
+    def svg(body: LayoutItems):
+        """The drawing of the current layout (used by the download button, so it is never out of date)."""
+        return {"svg": render_svg(read_room(body.room_json), body.items)}
 
     @app.post("/requirements/parse")
     def parse(body: ParseRequest, x_llm_key: str | None = Header(default=None),

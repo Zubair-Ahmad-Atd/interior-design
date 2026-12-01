@@ -1,13 +1,23 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { fromRoomText } from "../lib/room.mjs";
+import {
+  addItem, commitHistory, newHistory, problemsFor, redoHistory, removeItem, replaceItem, roomCentre, rotateItem,
+  undoHistory, moveItem,
+} from "../lib/layout.mjs";
 import { applyParsed, buildLayoutBody, emptyForm, isEmpty, peopleCount, setCount, stepCount, toggleField } from "../lib/form.mjs";
 
 // The canvas needs the browser, so it is loaded on the client only (no server rendering).
 const RoomEditor = dynamic(() => import("./RoomEditor"), {
   ssr: false,
   loading: () => <p className="sub">Loading the canvas…</p>,
+});
+
+const LayoutEditor = dynamic(() => import("./LayoutEditor"), {
+  ssr: false,
+  loading: () => <p className="sub">Loading the editor…</p>,
 });
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -81,6 +91,17 @@ export default function Home() {
   const [fill, setFill] = useState(null);                // how full the floor would be
   const [formNote, setFormNote] = useState("");
   const [parsing, setParsing] = useState(false);
+  // The shared layout state: ONE copy of the items that the editor, the checker and the text edits all use.
+  const [hist, setHist] = useState(newHistory([]));
+  const items = hist.present;
+  const [layoutRoomJson, setLayoutRoomJson] = useState("");   // the room the layout was made for
+  const [check, setCheck] = useState(null);                   // the checker's answer for `items`
+  const [selectedId, setSelectedId] = useState(null);
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [addType, setAddType] = useState("team_desk");
+  const [editNote, setEditNote] = useState("");
+  const [snapping, setSnapping] = useState(false);
+  const checkSeq = useRef(0);
   const [changeText, setChangeText] = useState("");
   const [result, setResult] = useState(null);
   const [errors, setErrors] = useState([]);
@@ -105,10 +126,37 @@ export default function Home() {
     setRemember(!!stored.remember);
     fetch(`${API}/llm/info`).then((r) => r.json()).then(setLlmInfo).catch(() => {});
     fetch(`${API}/catalog`).then((r) => r.json()).then((c) => {
+      setCatalogItems(c.items);
       setFields(c.requirement_fields);
       setForm(emptyForm(c.requirement_fields));
     }).catch(() => {});
   }, []);
+
+  // The room the layout belongs to, read from its JSON text.
+  const layoutRoom = useMemo(() => {
+    if (!layoutRoomJson) return null;
+    const parsed = fromRoomText(layoutRoomJson);
+    return parsed.room || null;
+  }, [layoutRoomJson]);
+
+  // Every change to the items (a drag, a rotate, undo, an AI edit...) is checked by the backend.
+  useEffect(() => {
+    if (!layoutRoomJson || items.length === 0) { setCheck(null); return undefined; }
+    const seq = ++checkSeq.current;
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(`${API}/layout/check`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ room_json: layoutRoomJson, items }),
+        });
+        const data = await r.json();
+        if (seq === checkSeq.current && r.ok) setCheck(data);
+      } catch {
+        /* the status simply stays as it was */
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [layoutRoomJson, items]);
 
   // The warning under the form: how much of the floor the request would fill.
   useEffect(() => {
@@ -216,7 +264,14 @@ export default function Home() {
     const built = buildLayoutBody({ roomJson, form, text: requirementsText, useAi });
     if (built.error) { setErrors([built.error]); return; }
     setFormNote("");
-    await run("/layout", built.body, { needsAi: useAi });
+    const data = await run("/layout", built.body, { needsAi: useAi });
+    if (data) {                                   // a new layout: start a fresh editing history
+      setHist(newHistory(data.items || []));
+      setLayoutRoomJson(roomJson);
+      setSelectedId(null);
+      setEditNote("");
+      setCheck(null);
+    }
   }
 
   // The chat box: read the sentence and fill the form, so the numbers can be checked before generating.
@@ -243,16 +298,94 @@ export default function Home() {
 
   async function applyChange() {
     const data = await run("/layout/edit", {
-      room_json: roomJson,
+      room_json: layoutRoomJson,
       requirements: result.requirements,
-      items: result.items,
+      items,
       change_text: changeText,
     });
-    if (data && data.ok) setChangeText("");
+    if (data && data.ok) {                        // the AI's edit joins the same history, so undo works on it
+      setHist((h) => commitHistory(h, data.items));
+      setChangeText("");
+      setEditNote("");
+    }
   }
 
-  function downloadSvg() {
-    const url = URL.createObjectURL(new Blob([result.svg], { type: "image/svg+xml" }));
+  // ----- editing by hand -----
+  const commitItems = (next) => setHist((h) => commitHistory(h, next));
+  const moveSelected = (id, x, y) => { commitItems(moveItem(hist.present, id, x, y)); setEditNote(""); };
+
+  async function askSnap(list, id) {
+    const r = await callApi("/layout/snap", { room_json: layoutRoomJson, items: list, item_id: id });
+    return r;
+  }
+
+  async function snapSelected() {
+    if (!selectedId) return;
+    setSnapping(true);
+    try {
+      const r = await askSnap(items, selectedId);
+      if (r.moved) commitItems(replaceItem(items, r.item));
+      setEditNote(r.message);
+    } catch (list) {
+      setEditNote((Array.isArray(list) ? list : ["Something unexpected went wrong."]).join(" "));
+    } finally {
+      setSnapping(false);
+    }
+  }
+
+  async function addFromCatalog() {
+    if (!layoutRoom) return;
+    const [cx, cy] = roomCentre(layoutRoom.corners);
+    const added = addItem(items, addType, cx, cy);
+    setSnapping(true);
+    try {
+      const r = await askSnap(added.items, added.id);          // put it in the nearest free spot straight away
+      commitItems(r.moved ? replaceItem(added.items, r.item) : added.items);
+      setEditNote(r.moved ? `${added.id} was added in the nearest free spot.` : r.message);
+    } catch {
+      commitItems(added.items);
+    } finally {
+      setSnapping(false);
+    }
+    setSelectedId(added.id);
+  }
+
+  const rotateSelected = () => selectedId && commitItems(rotateItem(items, selectedId));
+  const deleteSelected = () => {
+    if (!selectedId) return;
+    commitItems(removeItem(items, selectedId));
+    setSelectedId(null);
+  };
+  const undo = () => { setHist(undoHistory); setEditNote(""); };
+  const redo = () => { setHist(redoHistory); setEditNote(""); };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = (e.target && e.target.tagName) || "";
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || items.length === 0) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if ((e.ctrlKey || e.metaKey) && (key === "y" || (key === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
+      else if (selectedId && key === "r") { e.preventDefault(); rotateSelected(); }
+      else if (selectedId && (key === "delete" || key === "backspace")) { e.preventDefault(); deleteSelected(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const edited = result && JSON.stringify(items) !== JSON.stringify(result.items);
+
+  async function downloadSvg() {
+    let svg = result.svg;
+    if (edited) {                                 // draw the layout as it is now, not as the AI first made it
+      try {
+        svg = (await callApi("/layout/svg", { room_json: layoutRoomJson, items })).svg;
+      } catch (list) {
+        setErrors(Array.isArray(list) ? list : ["Could not draw the current layout."]);
+        return;
+      }
+    }
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = "layout.svg";
@@ -260,7 +393,9 @@ export default function Home() {
     URL.revokeObjectURL(url);
   }
 
-  const hasLayout = result && result.items && result.items.length > 0;
+  const hasLayout = items.length > 0;
+  const selectedItem = items.find((i) => i.id === selectedId) || null;
+  const checkOk = check ? check.passed : !!(result && result.ok && result.checker_passed);
 
   return (
     <main>
@@ -487,12 +622,14 @@ export default function Home() {
         {result && !result.question && (
           <section className="card wide">
             <h2>3. The layout</h2>
-            <div className={`box ${result.ok && result.checker_passed ? "ok" : "error"}`} role="status">
-              {result.ok && result.checker_passed
-                ? "Checker result: PASS. " + result.message
+            <div className={`box ${checkOk ? "ok" : "error"}`} role="status" data-testid="check-status">
+              {check
+                ? (check.passed
+                  ? `Checker result: PASS. ${edited ? "Your edited layout follows every rule." : result.message}`
+                  : `Checker result: ${check.problems.length} problem(s). The items with a problem are red.`)
                 : result.message}
-              {result.problems.length > 0 && (
-                <ul>{result.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
+              {(check ? check.problems.map((p) => p.message) : result.problems).length > 0 && (
+                <ul>{(check ? check.problems.map((p) => p.message) : result.problems).map((m, i) => <li key={i}>{m}</li>)}</ul>
               )}
             </div>
             {result.warnings.length > 0 && (
@@ -505,14 +642,55 @@ export default function Home() {
               <p className="sub" data-testid="llm-used">Made with {result.llm.source}{result.llm.model ? `, model ${result.llm.model}` : ""}.</p>
             )}
             <div style={{ height: 12 }} />
-            {svgUrl && <img className="layout-img" src={svgUrl} alt="Drawn floor plan with the furniture layout" />}
+            {hasLayout && layoutRoom ? (
+              <div className="editor-body">
+                <LayoutEditor room={layoutRoom} items={items} catalogItems={catalogItems} check={check}
+                  selectedId={selectedId} onSelect={setSelectedId} onMove={moveSelected} />
+                <div className="panel" data-testid="edit-panel">
+                  <div className="row" style={{ marginTop: 0 }}>
+                    <button type="button" onClick={undo} disabled={hist.past.length === 0} data-testid="layout-undo">Undo</button>
+                    <button type="button" onClick={redo} disabled={hist.future.length === 0} data-testid="layout-redo">Redo</button>
+                  </div>
+                  <h3 style={{ marginTop: 14 }}>Add an item</h3>
+                  <div className="row" style={{ marginTop: 0 }}>
+                    <select value={addType} onChange={(e) => setAddType(e.target.value)} aria-label="Item to add" style={{ width: "auto", flex: 1 }}>
+                      {catalogItems.map((c) => <option key={c.type} value={c.type}>{c.label} ({c.width_ft} x {c.depth_ft} ft)</option>)}
+                    </select>
+                    <button type="button" onClick={addFromCatalog} disabled={snapping} data-testid="add-item">Add</button>
+                  </div>
+                  <h3 style={{ marginTop: 14 }}>{selectedItem ? `Selected: ${selectedItem.id}` : "No item selected"}</h3>
+                  {selectedItem ? (
+                    <>
+                      <p className="sub">
+                        {(catalogItems.find((c) => c.type === selectedItem.type) || {}).label}, centre at x {selectedItem.x} ft, y {selectedItem.y} ft, turned {selectedItem.rotation || 0}°.
+                      </p>
+                      {problemsFor(check, selectedItem.id).length > 0 && (
+                        <div className="box error" data-testid="item-problems">
+                          <ul>{problemsFor(check, selectedItem.id).map((m, i) => <li key={i}>{m}</li>)}</ul>
+                        </div>
+                      )}
+                      <div className="row">
+                        <button type="button" onClick={rotateSelected} data-testid="rotate">Rotate 90°</button>
+                        <button type="button" onClick={snapSelected} disabled={snapping} data-testid="snap">Snap to nearest free spot</button>
+                        <button type="button" onClick={deleteSelected} data-testid="delete">Delete</button>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="sub">Click an item to select it, then drag it to move it. Walls, door, windows and pillars are locked.</p>
+                  )}
+                  {editNote && <div className="box info" role="status" data-testid="edit-note">{editNote}</div>}
+                  <p className="hint">Keys: R rotates, Delete removes, Ctrl+Z undoes, Ctrl+Y redoes.</p>
+                </div>
+              </div>
+            ) : svgUrl && <img className="layout-img" src={svgUrl} alt="Drawn floor plan with the furniture layout" />}
             <div className="row">
-              <button onClick={downloadSvg} disabled={!result.svg}>Download SVG</button>
+              <button onClick={downloadSvg} disabled={!result.svg}>Download SVG{edited ? " (current layout)" : ""}</button>
             </div>
 
             {result.explanation && (
               <>
                 <h2 style={{ marginTop: 16 }}>Why it is laid out this way</h2>
+                {edited && <p className="hint">This explanation is for the first layout. You have edited it since.</p>}
                 <p className="explanation">{result.explanation}</p>
               </>
             )}
@@ -524,10 +702,13 @@ export default function Home() {
                 <textarea id="change" value={changeText} placeholder="For example: move the meeting room next to the window"
                   onChange={(e) => setChangeText(e.target.value)} />
                 <div className="row">
-                  <button className="primary" onClick={applyChange} disabled={busy || !changeText.trim()}>
+                  <button className="primary" onClick={applyChange} disabled={busy || !changeText.trim() || (check && !check.passed)}>
                     {busy ? "Working…" : "Apply change"}
                   </button>
                 </div>
+                {check && !check.passed && (
+                  <p className="hint">Fix the red items first (try “Snap to nearest free spot”), then ask for a change.</p>
+                )}
               </>
             )}
           </section>

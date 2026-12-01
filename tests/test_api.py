@@ -471,3 +471,89 @@ def test_the_floor_warning_numbers_and_people_count(tmp_path):
 def test_the_floor_warning_explains_a_broken_room(tmp_path):
     r = client(ScriptedLLM([]), tmp_path).post("/requirements/check", json={"room_json": "", "requirements": {}})
     assert r.status_code == 400 and "room box is empty" in r.json()["errors"][0]
+
+
+# ---------- Phase 3: editing by hand (check, snap, svg) ----------
+
+def baseline_items():
+    return [i.model_dump() for i in generate_baseline(ROOM, STANDARD_REQUEST).items]
+
+
+def spoil(items):
+    """Put desk1 exactly on top of desk2."""
+    items = [dict(i) for i in items]
+    d1 = next(i for i in items if i["id"] == "desk1")
+    d2 = next(i for i in items if i["id"] == "desk2")
+    d1["x"], d1["y"] = d2["x"], d2["y"]
+    return items
+
+
+def test_check_passes_a_good_layout_and_matches_the_checker(tmp_path):
+    items = baseline_items()
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={"room_json": ROOM_TEXT, "items": items}).json()
+    assert body["passed"] and body["problems"] == [] and body["failing_ids"] == []
+    assert body["item_count"] == len(items)
+
+
+def test_check_names_the_items_and_the_reason_for_a_bad_drop(tmp_path):
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={"room_json": ROOM_TEXT, "items": spoil(baseline_items())}).json()
+    assert not body["passed"]
+    overlap = next(p for p in body["problems"] if p["rule"] == "Overlap")
+    assert set(overlap["item_ids"]) == {"desk1", "desk2"} and "overlaps" in overlap["message"]
+    assert {"desk1", "desk2"} <= set(body["failing_ids"])
+
+
+def test_check_reports_an_item_outside_the_room(tmp_path):
+    items = baseline_items()
+    items[0]["x"] = 500
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={"room_json": ROOM_TEXT, "items": items}).json()
+    assert any(p["rule"] == "Bounds" for p in body["problems"])
+
+
+def test_check_rejects_unknown_item_types_in_plain_words(tmp_path):
+    r = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={
+        "room_json": ROOM_TEXT, "items": [{"id": "p1", "type": "piano", "x": 5, "y": 5}]})
+    assert r.status_code == 422 and "errors" in r.json()
+
+
+def test_check_needs_a_valid_room(tmp_path):
+    r = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={"room_json": "{nope", "items": []})
+    assert r.status_code == 400 and "not valid JSON" in r.json()["errors"][0]
+
+
+def test_snap_moves_a_bad_item_to_a_valid_spot(tmp_path):
+    items = spoil(baseline_items())
+    c = client(ScriptedLLM([]), tmp_path)
+    body = c.post("/layout/snap", json={"room_json": ROOM_TEXT, "items": items, "item_id": "desk1"}).json()
+    assert body["ok"] and body["moved"] and body["item"]["id"] == "desk1"
+    fixed = [body["item"] if i["id"] == "desk1" else i for i in items]
+    after = c.post("/layout/check", json={"room_json": ROOM_TEXT, "items": fixed}).json()
+    assert after["passed"], after["problems"]
+
+
+def test_snap_leaves_a_valid_item_where_it_is(tmp_path):
+    items = baseline_items()
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/snap", json={
+        "room_json": ROOM_TEXT, "items": items, "item_id": "desk1"}).json()
+    assert body["ok"] and not body["moved"] and "already" in body["message"]
+
+
+def test_snap_explains_an_unknown_id(tmp_path):
+    r = client(ScriptedLLM([]), tmp_path).post("/layout/snap", json={
+        "room_json": ROOM_TEXT, "items": baseline_items(), "item_id": "ghost"})
+    assert r.status_code == 400 and "ghost" in r.json()["errors"][0]
+
+
+def test_snap_says_so_when_nothing_is_free(tmp_path):
+    room_text = json.dumps({"unit": "ft", "corners": [[0, 0], [12, 0], [12, 12], [0, 12]],
+                            "doors": [{"id": "D1", "wall": 3, "offset": 4, "width": 3, "opens": "inside"}]})
+    items = [{"id": "m1", "type": "meeting_table", "x": 6, "y": 6, "rotation": 0},
+             {"id": "m2", "type": "meeting_table", "x": 6, "y": 6, "rotation": 0}]
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/snap", json={
+        "room_json": room_text, "items": items, "item_id": "m2"}).json()
+    assert not body["ok"] and "No free spot" in body["message"]
+
+
+def test_svg_draws_the_current_layout(tmp_path):
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/svg", json={"room_json": ROOM_TEXT, "items": baseline_items()}).json()
+    assert "<svg" in body["svg"] and "desk1" in body["svg"]

@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fromRoomText } from "../lib/room.mjs";
+import { distanceLabel, measureItems } from "../lib/measure.mjs";
 import {
   addItem, commitHistory, newHistory, problemsFor, redoHistory, removeItem, replaceItem, roomCentre, rotateItem,
   undoHistory, moveItem,
@@ -101,6 +102,9 @@ export default function Home() {
   const [addType, setAddType] = useState("team_desk");
   const [editNote, setEditNote] = useState("");
   const [snapping, setSnapping] = useState(false);
+  const [showSizes, setShowSizes] = useState(true);
+  const [measuring, setMeasuring] = useState(false);
+  const [picks, setPicks] = useState([]);                      // up to two item ids for the Measure tool
   const checkSeq = useRef(0);
   const [changeText, setChangeText] = useState("");
   const [result, setResult] = useState(null);
@@ -350,6 +354,10 @@ export default function Home() {
     setSelectedId(added.id);
   }
 
+  // Measure tool: click A, click B; a third click starts again from that item.
+  const pickItem = (id) => setPicks((p) => (p.length === 1 && p[0] === id ? p : p.length === 1 ? [p[0], id] : [id]));
+  const toggleMeasure = () => { setMeasuring((m) => !m); setPicks([]); };
+
   const rotateSelected = () => selectedId && commitItems(rotateItem(items, selectedId));
   const deleteSelected = () => {
     if (!selectedId) return;
@@ -361,6 +369,7 @@ export default function Home() {
 
   useEffect(() => {
     const onKey = (e) => {
+      if (e.key === "Escape") { setPicks([]); return; }
       const tag = (e.target && e.target.tagName) || "";
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || items.length === 0) return;
       const key = e.key.toLowerCase();
@@ -373,24 +382,37 @@ export default function Home() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const measured = picks.length === 2 ? measureItems(items, picks[0], picks[1], catalogItems) : null;
   const edited = result && JSON.stringify(items) !== JSON.stringify(result.items);
 
-  async function downloadSvg() {
-    let svg = result.svg;
-    if (edited) {                                 // draw the layout as it is now, not as the AI first made it
-      try {
-        svg = (await callApi("/layout/svg", { room_json: layoutRoomJson, items })).svg;
-      } catch (list) {
-        setErrors(Array.isArray(list) ? list : ["Could not draw the current layout."]);
+  // Download the drawing and its explanation as SVG, PDF or TXT. The backend redraws the layout as it is now.
+  const [downloading, setDownloading] = useState("");
+  async function downloadFile(format) {
+    setDownloading(format);
+    try {
+      const r = await fetch(`${API}/layout/export`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room_json: layoutRoomJson, items, original_items: result.items,
+          explanation: result.explanation || "", format,
+        }),
+      });
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        setErrors(data.errors || ["Could not make the file. Please try again."]);
         return;
       }
+      const url = URL.createObjectURL(await r.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `layout.${format}`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setErrors(["Could not reach the server to make the file. Is the backend running?"]);
+    } finally {
+      setDownloading("");
     }
-    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "layout.svg";
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
   const hasLayout = items.length > 0;
@@ -645,8 +667,30 @@ export default function Home() {
             {hasLayout && layoutRoom ? (
               <div className="editor-body">
                 <LayoutEditor room={layoutRoom} items={items} catalogItems={catalogItems} check={check}
-                  selectedId={selectedId} onSelect={setSelectedId} onMove={moveSelected} />
+                  selectedId={selectedId} onSelect={setSelectedId} onMove={moveSelected}
+                  showSizes={showSizes} measuring={measuring} picks={picks} onPick={pickItem} />
                 <div className="panel" data-testid="edit-panel">
+                  <label className="check-row" style={{ marginTop: 0 }}>
+                    <input type="checkbox" checked={showSizes} onChange={(e) => setShowSizes(e.target.checked)} data-testid="show-sizes" />
+                    {" "}Show sizes
+                  </label>
+                  <div className="row" style={{ marginTop: 8 }}>
+                    <button type="button" onClick={toggleMeasure} className={measuring ? "primary" : ""} data-testid="measure-toggle">
+                      {measuring ? "Measuring: click two items" : "Measure"}
+                    </button>
+                  </div>
+                  {measured && (
+                    <div className={`box ${measured.enough ? "ok" : "error"}`} data-testid="measure-result">
+                      {picks[0]} to {picks[1]}: {distanceLabel(measured.distance)} edge to edge.{" "}
+                      {measured.enough ? "Enough room to walk (3 ft or more)." : "Under the 3 ft walking gap."}
+                    </div>
+                  )}
+                  {measuring && (
+                    <p className="hint" data-testid="measure-hint">
+                      {picks.length === 0 ? "Click the first item." : picks.length === 1 ? `${picks[0]} picked. Click the second item.`
+                        : "Click any item to start a new measurement. Esc clears it."}
+                    </p>
+                  )}
                   <div className="row" style={{ marginTop: 0 }}>
                     <button type="button" onClick={undo} disabled={hist.past.length === 0} data-testid="layout-undo">Undo</button>
                     <button type="button" onClick={redo} disabled={hist.future.length === 0} data-testid="layout-redo">Redo</button>
@@ -684,7 +728,11 @@ export default function Home() {
               </div>
             ) : svgUrl && <img className="layout-img" src={svgUrl} alt="Drawn floor plan with the furniture layout" />}
             <div className="row">
-              <button onClick={downloadSvg} disabled={!result.svg}>Download SVG{edited ? " (current layout)" : ""}</button>
+              {["svg", "pdf", "txt"].map((f) => (
+                <button key={f} type="button" onClick={() => downloadFile(f)} disabled={!!downloading} data-testid={`download-${f}`}>
+                  {downloading === f ? "Making…" : `Download ${f.toUpperCase()}`}
+                </button>
+              ))}
             </div>
 
             {result.explanation && (

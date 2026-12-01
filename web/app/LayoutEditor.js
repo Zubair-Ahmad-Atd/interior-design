@@ -9,16 +9,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Layer, Line, Rect, Stage, Text } from "react-konva";
 import { inwardNormal, wallEnds } from "../lib/room.mjs";
 import { itemSize, snapFt } from "../lib/layout.mjs";
+import { distanceLabel, measureItems, sizeLabel } from "../lib/measure.mjs";
+import { wallLength } from "../lib/room.mjs";
 
 const PAD = 28;
+const fmtLen = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10));
 const MARGIN_FT = 6;           // free space around the room, so items can be dragged out to see an error
 const C = {
   bg: "#ffffff", grid: "#eef0f4", ink: "#1d2330", floor: "rgba(36, 86, 214, 0.07)", pillar: "#6b7280",
-  door: "#d98a00", window: "#1e9bd7", accent: "#2456d6", bad: "#c62828", badFill: "#f8c9c7",
+  door: "#d98a00", window: "#1e9bd7", accent: "#2456d6", bad: "#c62828", good: "#1b8a3a", badFill: "#f8c9c7",
 };
 const FILL = { team_desk: "#bfe0ef", manager_cabin: "#d9c8ec", reception_desk: "#f7d9a3", meeting_table: "#c9e8c4", sofa: "#f2c6d8" };
 
-export default function LayoutEditor({ room, items, catalogItems, check, selectedId, onSelect, onMove }) {
+export default function LayoutEditor({
+  room, items, catalogItems, check, selectedId, onSelect, onMove,
+  showSizes = true, measuring = false, picks = [], onPick = () => {},
+}) {
   const wrapRef = useRef(null);
   const [boxWidth, setBoxWidth] = useState(720);
 
@@ -43,6 +49,9 @@ export default function LayoutEditor({ room, items, catalogItems, check, selecte
   const py = (y) => PAD + (y - view.y0) * view.scale;
   const toFtX = (p) => (p - PAD) / view.scale + view.x0;
   const toFtY = (p) => (p - PAD) / view.scale + view.y0;
+  const measurement = picks.length === 2 ? measureItems(items, picks[0], picks[1], catalogItems) : null;
+  const mid = measurement
+    ? [px((measurement.from[0] + measurement.to[0]) / 2), py((measurement.from[1] + measurement.to[1]) / 2)] : [0, 0];
   const failing = new Set(check ? check.failing_ids : []);
 
   const wallLine = (n) => {
@@ -79,7 +88,7 @@ export default function LayoutEditor({ room, items, catalogItems, check, selecte
 
   return (
     <div className="canvas-wrap" ref={wrapRef} data-testid="layout-canvas">
-      <Stage width={stageW} height={stageH} onMouseDown={(e) => { if (e.target === e.target.getStage()) onSelect(null); }}
+      <Stage width={stageW} height={stageH} onMouseDown={(e) => { if (!measuring && e.target === e.target.getStage()) onSelect(null); }}
         onTap={(e) => { if (e.target === e.target.getStage()) onSelect(null); }}>
         <Layer listening={false}>
           <Rect x={0} y={0} width={stageW} height={stageH} fill={C.bg} />
@@ -95,25 +104,36 @@ export default function LayoutEditor({ room, items, catalogItems, check, selecte
             <Rect key={p.id} x={px(p.x) - (p.width * view.scale) / 2} y={py(p.y) - (p.depth * view.scale) / 2}
               width={p.width * view.scale} height={p.depth * view.scale} fill={C.pillar} stroke={C.ink} strokeWidth={1} />
           ))}
+          {showSizes && room.corners.map((_, n) => {
+            const [a, b] = wallEnds({ ...room, closed: true }, n);
+            const len = wallLength({ ...room, closed: true }, n);
+            if (!len) return null;
+            const nIn = inwardNormal({ ...room, closed: true }, n);
+            const mx = px((a[0] + b[0]) / 2) - nIn[0] * 14, my = py((a[1] + b[1]) / 2) - nIn[1] * 14;   // just outside the wall
+            const text = `${fmtLen(len)} ft`;
+            return <Text key={`wl${n}`} x={mx - 30} y={my - 6} width={60} align="center" text={text}
+              fontSize={11} fontStyle="bold" fill={C.accent} data-wall-label={text} />;
+          })}
         </Layer>
 
         <Layer>
           {items.map((item) => {
             const { w, h } = itemSize(item, catalogItems);
             const bad = failing.has(item.id);
-            const on = item.id === selectedId;
+            const on = item.id === selectedId && !measuring;
+            const picked = picks.includes(item.id);
             return (
               <Rect key={item.id} x={px(item.x)} y={py(item.y)} width={w * view.scale} height={h * view.scale}
                 offsetX={(w * view.scale) / 2} offsetY={(h * view.scale) / 2}
-                fill={bad ? C.badFill : FILL[item.type] || "#dddddd"} stroke={bad ? C.bad : on ? C.accent : C.ink}
-                strokeWidth={on ? 3 : bad ? 2.5 : 1.25} draggable name={`item-${item.id}`}
+                fill={bad ? C.badFill : FILL[item.type] || "#dddddd"} stroke={bad ? C.bad : on || picked ? C.accent : C.ink}
+                strokeWidth={on || picked ? 3 : bad ? 2.5 : 1.25} draggable={!measuring} name={`item-${item.id}`}
                 dragBoundFunc={(pos) => ({
                   x: px(snapFt(Math.max(view.x0, Math.min(view.x0 + view.w, toFtX(pos.x))))),
                   y: py(snapFt(Math.max(view.y0, Math.min(view.y0 + view.h, toFtY(pos.y))))),
                 })}
-                onMouseDown={() => onSelect(item.id)} onTap={() => onSelect(item.id)} onDragStart={() => onSelect(item.id)}
+                onMouseDown={() => (measuring ? onPick(item.id) : onSelect(item.id))} onTap={() => (measuring ? onPick(item.id) : onSelect(item.id))} onDragStart={() => onSelect(item.id)}
                 onDragEnd={(e) => onMove(item.id, toFtX(e.target.x()), toFtY(e.target.y()))}
-                onMouseEnter={(e) => { e.target.getStage().container().style.cursor = "grab"; }}
+                onMouseEnter={(e) => { e.target.getStage().container().style.cursor = measuring ? "crosshair" : "grab"; }}
                 onMouseLeave={(e) => { e.target.getStage().container().style.cursor = "default"; }} />
             );
           })}
@@ -121,6 +141,24 @@ export default function LayoutEditor({ room, items, catalogItems, check, selecte
             <Text key={`t${item.id}`} x={px(item.x) - 40} y={py(item.y) - 6} width={80} align="center" text={item.id}
               fontSize={11} fill={failing.has(item.id) ? C.bad : C.ink} listening={false} />
           ))}
+          {showSizes && items.map((item) => {
+            const { w, h } = itemSize(item, catalogItems);
+            const text = sizeLabel(w, h);
+            const fits = w * view.scale >= text.length * 6 + 8 && h * view.scale >= 30;
+            const cx = px(item.x), top = py(item.y) - (h * view.scale) / 2, bottom = py(item.y) + (h * view.scale) / 2;
+            return <Text key={`sz${item.id}`} x={cx - 50} y={fits ? py(item.y) + 6 : bottom + 3} width={100} align="center"
+              text={text} fontSize={10} fill={C.ink} listening={false} data-size-label={`${item.id}:${text}`} />;
+          })}
+          {measurement && (
+            <>
+              <Line points={[px(measurement.from[0]), py(measurement.from[1]), px(measurement.to[0]), py(measurement.to[1])]}
+                stroke={measurement.enough ? C.good : C.bad} strokeWidth={3} dash={[8, 4]} listening={false} />
+              <Rect x={mid[0] - 30} y={mid[1] - 10} width={60} height={20} fill="#ffffff" stroke={measurement.enough ? C.good : C.bad}
+                cornerRadius={4} listening={false} />
+              <Text x={mid[0] - 30} y={mid[1] - 6} width={60} align="center" text={distanceLabel(measurement.distance)}
+                fontSize={12} fontStyle="bold" fill={measurement.enough ? C.good : C.bad} listening={false} />
+            </>
+          )}
         </Layer>
       </Stage>
     </div>

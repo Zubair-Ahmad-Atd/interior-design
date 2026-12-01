@@ -58,7 +58,8 @@ def _solid_parts(length: float, gaps: list[tuple[float, float]]):
 
 # ---------- the drawing ----------
 
-def build_figure(room: Room, title: str | None = None, items: list[PlacedItem] | None = None):
+def build_figure(room: Room, title: str | None = None, items: list[PlacedItem] | None = None,
+                 show_sizes: bool = False):
     """Build the picture and return (fig, ax). Nothing is saved here.
 
     If `items` is given, the layout is checked and failing items are drawn red.
@@ -133,7 +134,11 @@ def build_figure(room: Room, title: str | None = None, items: list[PlacedItem] |
                 facecolor=FAIL if failing else TYPE_COLOR[item.type],
                 edgecolor="#7a0f18" if failing else "#444444",
                 lw=2 if failing else 1, alpha=0.9, zorder=4, gid=f"item:{item.id}"))
-            ax.text(shape.centroid.x, shape.centroid.y, item.id, fontsize=8,
+            label = item.id
+            if show_sizes:                      # "desk1" and under it the size in feet, turned items swapped
+                minx_i, miny_i, maxx_i, maxy_i = shape.bounds
+                label = f"{item.id}\n{_fmt(maxx_i - minx_i)} x {_fmt(maxy_i - miny_i)} ft"
+            ax.text(shape.centroid.x, shape.centroid.y, label, fontsize=7 if show_sizes else 8,
                     color="white" if failing else "#222222", fontweight="bold" if failing else None,
                     ha="center", va="center", zorder=7)
         handles = [Patch(facecolor=TYPE_COLOR[t], edgecolor="#444444", label=CATALOG[t].label)

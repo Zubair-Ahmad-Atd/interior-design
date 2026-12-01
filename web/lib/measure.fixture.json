@@ -1,0 +1,2132 @@
+{
+ "catalog": [
+  {
+   "type": "team_desk",
+   "label": "Team desk",
+   "width_ft": 4.5,
+   "depth_ft": 2.5,
+   "area_sqft": 11.25
+  },
+  {
+   "type": "manager_cabin",
+   "label": "Manager cabin",
+   "width_ft": 10,
+   "depth_ft": 8,
+   "area_sqft": 80
+  },
+  {
+   "type": "reception_desk",
+   "label": "Reception desk",
+   "width_ft": 6,
+   "depth_ft": 2,
+   "area_sqft": 12
+  },
+  {
+   "type": "meeting_table",
+   "label": "Meeting table",
+   "width_ft": 8,
+   "depth_ft": 4,
+   "area_sqft": 32
+  },
+  {
+   "type": "sofa",
+   "label": "Sofa",
+   "width_ft": 6,
+   "depth_ft": 3,
+   "area_sqft": 18
+  }
+ ],
+ "cases": [
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 5.0,
+    "y": 5.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 9.5,
+    "y": 5.0,
+    "rotation": 0
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 5.0,
+    "y": 5.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 9.5,
+    "y": 7.5,
+    "rotation": 0
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 5.0,
+    "y": 5.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 5.0,
+    "y": 5.0,
+    "rotation": 90
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 9.5,
+    "y": 3.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 4.5,
+    "y": 2.5,
+    "rotation": 0
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 12.5,
+    "y": 17.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 7.0,
+    "y": 16.5,
+    "rotation": 180
+   },
+   "distance": 1.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 5.5,
+    "y": 3.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 0.5,
+    "y": 8.0,
+    "rotation": 180
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 5.0,
+    "y": 9.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 2.5,
+    "y": 19.0,
+    "rotation": 180
+   },
+   "distance": 4.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 16.0,
+    "y": 7.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 15.0,
+    "y": 8.5,
+    "rotation": 0
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 9.5,
+    "y": 0.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 9.5,
+    "y": 16.0,
+    "rotation": 90
+   },
+   "distance": 11.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 13.5,
+    "y": 19.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 14.0,
+    "y": 5.0,
+    "rotation": 90
+   },
+   "distance": 8.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 8.0,
+    "y": 1.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 14.5,
+    "y": 8.5,
+    "rotation": 270
+   },
+   "distance": 4.808846
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 4.5,
+    "y": 6.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 6.0,
+    "y": 14.0,
+    "rotation": 180
+   },
+   "distance": 5.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 11.0,
+    "y": 13.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 6.0,
+    "y": 10.0,
+    "rotation": 0
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 7.0,
+    "y": 8.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 10.5,
+    "y": 5.5,
+    "rotation": 180
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 0.5,
+    "y": 1.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 9.0,
+    "y": 10.0,
+    "rotation": 0
+   },
+   "distance": 6.174545
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 9.0,
+    "y": 10.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 19.5,
+    "y": 2.0,
+    "rotation": 180
+   },
+   "distance": 6.264982
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 6.0,
+    "y": 14.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 8.0,
+    "y": 12.0,
+    "rotation": 90
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 18.0,
+    "y": 0.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 14.5,
+    "y": 5.0,
+    "rotation": 180
+   },
+   "distance": 2.75
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 9.0,
+    "y": 18.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 6.5,
+    "y": 13.5,
+    "rotation": 90
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 1.5,
+    "y": 1.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 19.0,
+    "y": 4.5,
+    "rotation": 0
+   },
+   "distance": 10.25
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 15.5,
+    "y": 18.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 1.0,
+    "y": 3.5,
+    "rotation": 180
+   },
+   "distance": 14.866069
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 6.0,
+    "y": 15.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 14.0,
+    "y": 13.0,
+    "rotation": 270
+   },
+   "distance": 2.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 7.0,
+    "y": 13.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 13.5,
+    "y": 6.5,
+    "rotation": 270
+   },
+   "distance": 1.25
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 1.0,
+    "y": 1.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 7.5,
+    "y": 16.5,
+    "rotation": 90
+   },
+   "distance": 8.514693
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 13.0,
+    "y": 8.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 1.5,
+    "y": 10.0,
+    "rotation": 0
+   },
+   "distance": 4.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 12.5,
+    "y": 1.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 2.5,
+    "y": 13.5,
+    "rotation": 90
+   },
+   "distance": 8.514693
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 5.0,
+    "y": 10.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 10.0,
+    "y": 13.0,
+    "rotation": 90
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 10.5,
+    "y": 12.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 8.5,
+    "y": 6.0,
+    "rotation": 0
+   },
+   "distance": 2.25
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 19.5,
+    "y": 4.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 5.0,
+    "y": 14.5,
+    "rotation": 270
+   },
+   "distance": 11.163557
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 12.0,
+    "y": 6.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 5.0,
+    "y": 0.0,
+    "rotation": 180
+   },
+   "distance": 0.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 12.5,
+    "y": 12.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 1.5,
+    "y": 6.0,
+    "rotation": 90
+   },
+   "distance": 8.284021
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 10.5,
+    "y": 17.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 14.0,
+    "y": 0.5,
+    "rotation": 0
+   },
+   "distance": 12.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 19.0,
+    "y": 3.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 8.0,
+    "y": 19.0,
+    "rotation": 90
+   },
+   "distance": 13.157697
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 11.5,
+    "y": 2.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 11.0,
+    "y": 2.0,
+    "rotation": 0
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 14.5,
+    "y": 12.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 12.0,
+    "y": 7.0,
+    "rotation": 270
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 3.0,
+    "y": 2.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 11.5,
+    "y": 16.0,
+    "rotation": 270
+   },
+   "distance": 9.486833
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 14.0,
+    "y": 2.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 15.0,
+    "y": 13.5,
+    "rotation": 0
+   },
+   "distance": 6.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 5.0,
+    "y": 11.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 4.5,
+    "y": 10.0,
+    "rotation": 270
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 8.0,
+    "y": 17.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 0.0,
+    "y": 9.5,
+    "rotation": 0
+   },
+   "distance": 2.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 3.5,
+    "y": 15.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 2.0,
+    "y": 16.5,
+    "rotation": 90
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 9.0,
+    "y": 11.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 0.0,
+    "y": 1.5,
+    "rotation": 180
+   },
+   "distance": 2.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 14.5,
+    "y": 18.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 14.0,
+    "y": 19.5,
+    "rotation": 270
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 4.5,
+    "y": 8.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 4.0,
+    "y": 13.5,
+    "rotation": 0
+   },
+   "distance": 2.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 4.5,
+    "y": 19.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 11.5,
+    "y": 6.0,
+    "rotation": 180
+   },
+   "distance": 9.823441
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 2.5,
+    "y": 2.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 10.5,
+    "y": 11.5,
+    "rotation": 180
+   },
+   "distance": 2.915476
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 9.5,
+    "y": 0.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 2.5,
+    "y": 11.0,
+    "rotation": 0
+   },
+   "distance": 5.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 5.5,
+    "y": 18.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 2.0,
+    "y": 3.5,
+    "rotation": 90
+   },
+   "distance": 7.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 7.0,
+    "y": 19.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 19.0,
+    "y": 7.5,
+    "rotation": 270
+   },
+   "distance": 8.485281
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 9.5,
+    "y": 11.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 17.0,
+    "y": 16.5,
+    "rotation": 270
+   },
+   "distance": 2.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 16.0,
+    "y": 12.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 14.0,
+    "y": 13.0,
+    "rotation": 0
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 5.5,
+    "y": 17.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 19.5,
+    "y": 11.5,
+    "rotation": 270
+   },
+   "distance": 11.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 19.5,
+    "y": 0.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 2.0,
+    "y": 14.5,
+    "rotation": 180
+   },
+   "distance": 15.116216
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 9.5,
+    "y": 2.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 7.0,
+    "y": 15.0,
+    "rotation": 0
+   },
+   "distance": 9.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 7.5,
+    "y": 2.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 1.5,
+    "y": 5.0,
+    "rotation": 270
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 19.5,
+    "y": 17.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 16.5,
+    "y": 7.5,
+    "rotation": 90
+   },
+   "distance": 6.25
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 6.5,
+    "y": 1.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 3.5,
+    "y": 8.5,
+    "rotation": 0
+   },
+   "distance": 5.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 19.5,
+    "y": 5.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 4.0,
+    "y": 2.5,
+    "rotation": 180
+   },
+   "distance": 10.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 17.5,
+    "y": 4.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 6.5,
+    "y": 9.5,
+    "rotation": 270
+   },
+   "distance": 5.75
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 2.0,
+    "y": 12.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 8.0,
+    "y": 16.0,
+    "rotation": 270
+   },
+   "distance": 0.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 9.5,
+    "y": 12.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 12.0,
+    "y": 1.5,
+    "rotation": 270
+   },
+   "distance": 4.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 8.5,
+    "y": 0.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 2.5,
+    "y": 5.0,
+    "rotation": 0
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 0.0,
+    "y": 7.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 0.0,
+    "y": 15.0,
+    "rotation": 90
+   },
+   "distance": 2.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 12.0,
+    "y": 10.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 18.5,
+    "y": 6.0,
+    "rotation": 0
+   },
+   "distance": 1.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 19.5,
+    "y": 11.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 19.0,
+    "y": 1.0,
+    "rotation": 90
+   },
+   "distance": 4.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 18.5,
+    "y": 18.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 10.5,
+    "y": 2.5,
+    "rotation": 90
+   },
+   "distance": 11.401754
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 3.0,
+    "y": 1.0,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 15.0,
+    "y": 11.0,
+    "rotation": 0
+   },
+   "distance": 9.604686
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 1.0,
+    "y": 15.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 6.0,
+    "y": 2.0,
+    "rotation": 180
+   },
+   "distance": 7.25
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 4.0,
+    "y": 9.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 16.0,
+    "y": 0.0,
+    "rotation": 0
+   },
+   "distance": 8.845903
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 19.5,
+    "y": 8.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 0.0,
+    "y": 15.0,
+    "rotation": 90
+   },
+   "distance": 13.252358
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 11.5,
+    "y": 7.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 12.0,
+    "y": 19.0,
+    "rotation": 270
+   },
+   "distance": 4.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 5.5,
+    "y": 13.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 16.0,
+    "y": 16.0,
+    "rotation": 180
+   },
+   "distance": 7.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 9.0,
+    "y": 6.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 5.5,
+    "y": 6.5,
+    "rotation": 0
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 13.5,
+    "y": 8.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 13.0,
+    "y": 10.0,
+    "rotation": 90
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 8.5,
+    "y": 16.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 12.5,
+    "y": 8.0,
+    "rotation": 180
+   },
+   "distance": 5.75
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 19.5,
+    "y": 10.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 19.5,
+    "y": 2.5,
+    "rotation": 90
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 6.5,
+    "y": 15.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 0.0,
+    "y": 14.5,
+    "rotation": 90
+   },
+   "distance": 2.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 2.5,
+    "y": 7.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 10.0,
+    "y": 9.0,
+    "rotation": 90
+   },
+   "distance": 1.25
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 5.5,
+    "y": 0.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 8.0,
+    "y": 1.0,
+    "rotation": 180
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 19.0,
+    "y": 11.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 6.5,
+    "y": 1.5,
+    "rotation": 0
+   },
+   "distance": 7.158911
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 1.5,
+    "y": 8.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 6.0,
+    "y": 4.0,
+    "rotation": 270
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 19.0,
+    "y": 17.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 10.0,
+    "y": 11.5,
+    "rotation": 270
+   },
+   "distance": 5.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 1.0,
+    "y": 1.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 11.0,
+    "y": 7.0,
+    "rotation": 180
+   },
+   "distance": 3.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 11.5,
+    "y": 18.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 11.0,
+    "y": 12.0,
+    "rotation": 180
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 3.5,
+    "y": 7.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 5.5,
+    "y": 17.0,
+    "rotation": 90
+   },
+   "distance": 4.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 0.5,
+    "y": 3.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 10.0,
+    "y": 17.0,
+    "rotation": 270
+   },
+   "distance": 10.982941
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 9.5,
+    "y": 12.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 12.0,
+    "y": 19.5,
+    "rotation": 270
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 11.0,
+    "y": 0.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 14.0,
+    "y": 0.5,
+    "rotation": 270
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 3.5,
+    "y": 10.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 17.5,
+    "y": 1.5,
+    "rotation": 0
+   },
+   "distance": 6.946222
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 5.0,
+    "y": 16.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 19.5,
+    "y": 7.5,
+    "rotation": 180
+   },
+   "distance": 6.264982
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 0.5,
+    "y": 0.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 7.0,
+    "y": 18.5,
+    "rotation": 90
+   },
+   "distance": 11.401754
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 1.0,
+    "y": 4.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 9.0,
+    "y": 7.0,
+    "rotation": 270
+   },
+   "distance": 5.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 17.0,
+    "y": 11.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 17.0,
+    "y": 18.0,
+    "rotation": 180
+   },
+   "distance": 2.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 19.0,
+    "y": 10.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 4.5,
+    "y": 11.5,
+    "rotation": 90
+   },
+   "distance": 10.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 15.0,
+    "y": 3.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 6.0,
+    "y": 5.0,
+    "rotation": 90
+   },
+   "distance": 3.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 4.0,
+    "y": 19.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 11.0,
+    "y": 2.5,
+    "rotation": 0
+   },
+   "distance": 13.536986
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 4.5,
+    "y": 17.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 19.5,
+    "y": 1.5,
+    "rotation": 180
+   },
+   "distance": 15.572412
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 8.5,
+    "y": 6.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 16.5,
+    "y": 1.5,
+    "rotation": 90
+   },
+   "distance": 5.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 13.0,
+    "y": 1.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 16.5,
+    "y": 19.0,
+    "rotation": 180
+   },
+   "distance": 16.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 6.0,
+    "y": 13.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 1.0,
+    "y": 9.0,
+    "rotation": 90
+   },
+   "distance": 0.75
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 5.5,
+    "y": 6.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 0.0,
+    "y": 0.0,
+    "rotation": 180
+   },
+   "distance": 0.75
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 16.5,
+    "y": 16.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 2.5,
+    "y": 16.5,
+    "rotation": 180
+   },
+   "distance": 10.25
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 6.0,
+    "y": 16.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 2.0,
+    "y": 4.0,
+    "rotation": 270
+   },
+   "distance": 5.75
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 3.0,
+    "y": 16.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 10.5,
+    "y": 8.5,
+    "rotation": 90
+   },
+   "distance": 1.414214
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 18.5,
+    "y": 3.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 0.0,
+    "y": 5.0,
+    "rotation": 0
+   },
+   "distance": 12.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 17.0,
+    "y": 13.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 11.0,
+    "y": 4.5,
+    "rotation": 180
+   },
+   "distance": 6.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 14.5,
+    "y": 7.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 15.0,
+    "y": 18.5,
+    "rotation": 0
+   },
+   "distance": 4.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 17.5,
+    "y": 18.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 18.5,
+    "y": 18.0,
+    "rotation": 270
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 5.0,
+    "y": 9.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 9.5,
+    "y": 10.0,
+    "rotation": 90
+   },
+   "distance": 2.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 15.0,
+    "y": 19.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 11.5,
+    "y": 5.0,
+    "rotation": 180
+   },
+   "distance": 12.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 7.0,
+    "y": 10.5,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 14.0,
+    "y": 3.0,
+    "rotation": 180
+   },
+   "distance": 1.457738
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 16.5,
+    "y": 0.0,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 17.5,
+    "y": 5.5,
+    "rotation": 90
+   },
+   "distance": 2.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "manager_cabin",
+    "x": 11.5,
+    "y": 12.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 14.0,
+    "y": 13.5,
+    "rotation": 180
+   },
+   "distance": 0.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 2.5,
+    "y": 10.5,
+    "rotation": 0
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 5.5,
+    "y": 1.5,
+    "rotation": 270
+   },
+   "distance": 5.25
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 12.5,
+    "y": 5.0,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 17.5,
+    "y": 7.0,
+    "rotation": 180
+   },
+   "distance": 1.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "reception_desk",
+    "x": 16.0,
+    "y": 11.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 11.0,
+    "y": 11.5,
+    "rotation": 0
+   },
+   "distance": 1.75
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 18.0,
+    "y": 6.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 18.0,
+    "y": 13.5,
+    "rotation": 0
+   },
+   "distance": 2.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 5.0,
+    "y": 2.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 16.5,
+    "y": 6.5,
+    "rotation": 0
+   },
+   "distance": 5.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "team_desk",
+    "x": 9.0,
+    "y": 3.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "manager_cabin",
+    "x": 14.5,
+    "y": 14.0,
+    "rotation": 180
+   },
+   "distance": 4.75
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 10.0,
+    "y": 12.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "meeting_table",
+    "x": 3.0,
+    "y": 10.5,
+    "rotation": 270
+   },
+   "distance": 1.0
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 2.0,
+    "y": 15.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "reception_desk",
+    "x": 7.0,
+    "y": 18.0,
+    "rotation": 90
+   },
+   "distance": 2.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 9.0,
+    "y": 3.5,
+    "rotation": 180
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 1.0,
+    "y": 16.5,
+    "rotation": 90
+   },
+   "distance": 8.381527
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "sofa",
+    "x": 5.5,
+    "y": 15.0,
+    "rotation": 90
+   },
+   "b": {
+    "id": "b",
+    "type": "sofa",
+    "x": 11.0,
+    "y": 13.5,
+    "rotation": 270
+   },
+   "distance": 2.5
+  },
+  {
+   "a": {
+    "id": "a",
+    "type": "meeting_table",
+    "x": 17.0,
+    "y": 3.5,
+    "rotation": 270
+   },
+   "b": {
+    "id": "b",
+    "type": "team_desk",
+    "x": 13.5,
+    "y": 11.0,
+    "rotation": 270
+   },
+   "distance": 1.274755
+  }
+ ]
+}

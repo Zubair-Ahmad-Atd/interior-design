@@ -160,3 +160,22 @@ Step 2 of the page has two ways to say what the office needs, and you can use bo
 Untick *Use the AI planner* for an instant layout from the built-in rule-based planner. The form also falls back to this planner when no AI key is set up.
 
 Test it: `uv run pytest` and, in the `web` folder, `npm test`.
+
+## Phase 3 - Editable 2D (drag and drop)
+
+- Backend: `POST /layout/check` (rule problems in plain words, no AI), `POST /layout/snap` (nearest free spot), `POST /layout/svg` (draw the current items).
+- Web: `web/lib/layout.mjs` (history of the last 50 states, move/rotate/add/delete), `web/app/LayoutEditor.js` (react-konva canvas), and the shared state in `web/app/page.js`.
+- Walls, door, windows and pillars are locked. Items drag in 0.5 ft steps; a bad drop turns red with the reason; "Snap to nearest free spot" fixes it.
+- Keys: R rotate, Delete remove, Ctrl+Z undo, Ctrl+Y redo.
+
+## Phase 4 - Sizes in feet and click-to-click distance
+
+- Every item shows "L x W ft" (swapped when rotated) and every wall shows its length; the **Show sizes** box turns them off.
+- **Measure**: click item A then item B to draw the edge-to-edge line with its length in feet (red under 3 ft, green otherwise). A third click starts again, Esc clears.
+- The distance code is `web/lib/measure.mjs`. `web/lib/measure.fixture.json` holds 123 pairs with the Shapely distance from the checker's own `footprint()`. Rewrite it with `PYTHONPATH=src python scripts/make_measure_fixture.py`.
+
+## Phase 5 - Downloadable explanation with the 2D
+
+- `POST /layout/export` (room, current items, first items, explanation, format `svg`/`pdf`/`txt`) re-checks the layout, redraws it with sizes in feet and returns the file.
+- Every file holds the drawing, the AI's explanation and a code-written **Details** section: checker result, what changed since the first version, every item with its size, and edge-to-edge distances.
+- The page has three buttons: Download SVG, PDF, TXT.

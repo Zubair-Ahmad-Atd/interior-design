@@ -8,6 +8,7 @@ POST /layout/edit  current layout + change text   ->  new layout
 POST /layout/check   room + items  ->  the checker's problems in plain words (the editor calls it after every move)
 POST /layout/snap    room + items + one item id  ->  the nearest free spot for that item
 POST /layout/svg     room + items  ->  the drawing of the current layout
+POST /layout/export  room + items + first items + explanation + format (svg, pdf, txt)  ->  the file to download
 POST /requirements/parse  a sentence  ->  the form's numbers (the chat box fills the form)
 POST /requirements/check  room + form numbers  ->  how full the floor would be (the warning)
 POST /llm/check    try the model (and the user's own key, if sent) with one tiny call
@@ -33,7 +34,7 @@ import matplotlib.pyplot as plt
 from fastapi import FastAPI, Header
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from interior_agent.agent import AgentResult, edit_layout, run_agent
@@ -41,6 +42,7 @@ from interior_agent.baseline import baseline_explanation, generate_baseline
 from interior_agent.catalog import PlacedItem, catalog_listing
 from interior_agent.checker import MIN_GAP_FT, check_layout
 from interior_agent.draw import build_figure
+from interior_agent.export import FORMATS, export_layout
 from interior_agent.llm import LLM, GeminiLLM, LLMError, default_model, has_default_key
 from interior_agent.parser import parse_requirements
 from interior_agent.requirements import (AREA_WARNING_RATIO, LOUNGE_SOFAS, MAX_COUNT, SEATS_PER_TABLE,
@@ -81,6 +83,12 @@ class RoomRequest(BaseModel):
 class LayoutItems(BaseModel):
     room_json: str
     items: list[PlacedItem] = Field(max_length=300)
+
+
+class ExportRequest(LayoutItems):
+    format: str = "pdf"
+    original_items: list[PlacedItem] | None = Field(default=None, max_length=300)   # the AI's first version
+    explanation: str = Field(default="", max_length=6000)
 
 
 class SnapRequest(LayoutItems):
@@ -339,6 +347,18 @@ def create_app(llm_factory: Callable[..., LLM] | None = None, log_dir: Path = LO
     def svg(body: LayoutItems):
         """The drawing of the current layout (used by the download button, so it is never out of date)."""
         return {"svg": render_svg(read_room(body.room_json), body.items)}
+
+    @app.post("/layout/export")
+    def export(body: ExportRequest):
+        """Download the current layout: the drawing, the explanation and a code-written Details section."""
+        if body.format not in FORMATS:
+            raise UserError([f"The format must be one of: {', '.join(FORMATS)}."], 422)
+        if not body.items:
+            raise UserError(["There are no items to export. Generate a layout first."])
+        room = read_room(body.room_json)
+        data = export_layout(room, body.items, body.original_items, body.explanation, body.format)
+        return Response(data, media_type=FORMATS[body.format],
+                        headers={"Content-Disposition": f'attachment; filename="layout.{body.format}"'})
 
     @app.post("/requirements/parse")
     def parse(body: ParseRequest, x_llm_key: str | None = Header(default=None),

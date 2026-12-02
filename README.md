@@ -179,3 +179,20 @@ Test it: `uv run pytest` and, in the `web` folder, `npm test`.
 - `POST /layout/export` (room, current items, first items, explanation, format `svg`/`pdf`/`txt`) re-checks the layout, redraws it with sizes in feet and returns the file.
 - Every file holds the drawing, the AI's explanation and a code-written **Details** section: checker result, what changed since the first version, every item with its size, and edge-to-edge distances.
 - The page has three buttons: Download SVG, PDF, TXT.
+
+## Phase 6 - 3D view of the current 2D
+
+- `web/lib/scene3d.mjs` turns the shared layout into shapes (floor, 9 ft walls with door and window gaps, pillars, furniture at catalog size, camera presets, cutaway). `web/lib/scene3d.test.mjs` tests it with `npm test`.
+- `web/app/Room3D.js` draws them with three.js and react-three-fiber. It is loaded only when the **3D view** tab is opened.
+- Controls: drag to orbit, wheel or pinch to zoom, right-drag to pan. Buttons: Top, Front, Corner, Walkthrough (eye height 5.5 ft), Cutaway walls. Click a piece of furniture to select it; the same selection shows in the 2D editor.
+- After pulling this phase run `npm install` in `web/` (adds three, @react-three/fiber, @react-three/drei).
+
+## Phase 7 - Downloadable 3D
+
+Three buttons in the 3D tab, all built in the browser:
+
+- **Download PNG**: the 3D view exactly as drawn (the canvas keeps its drawing buffer).
+- **Download GLB**: a clean model for Blender or Windows 3D Viewer, made with `GLTFExporter` in binary mode. It holds only the room (no ground, lights, selection outline, red tint or cutaway; walls full height). The whole room hangs under one node scaled by 0.3048, so a 30 ft room is about 9.1 m.
+- **Download IFC (Revit)**: an IFC2X3 text file written by `web/lib/ifc.mjs`. In Revit use File > Open > IFC (or Insert > Link IFC). The floor is an IfcSlab, wall pieces IfcWall, window glass IfcPlate, pillars IfcColumn, each furniture item one IfcFurnishingElement named with its id and size. Units are metres.
+
+Files are named `interior-3d-YYYY-MM-DD.png` / `.glb` / `.ifc`. Rules and tests: `web/lib/export3d.mjs`, `web/lib/ifc.mjs`.

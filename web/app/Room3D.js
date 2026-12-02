@@ -9,9 +9,12 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { buildScene, cameraPresets, lowerBoxes, nearWalls } from "../lib/scene3d.mjs";
 import { problemsFor } from "../lib/layout.mjs";
+import { exportFileName } from "../lib/export3d.mjs";
+import { buildIfc } from "../lib/ifc.mjs";
+import { FLOOR_COLOR, PILLAR_COLOR, WALL_COLOR, makeGlb, saveBlob, shade } from "./export3d";
 
 const PRESETS = [["top", "Top"], ["front", "Front"], ["corner", "Corner"], ["walkthrough", "Walkthrough"]];
-const WALL_COLOR = "#e8e4dc", FLOOR_COLOR = "#cdbfa6", GROUND_COLOR = "#eef1f5", PILLAR_COLOR = "#8b929c";
+const GROUND_COLOR = "#eef1f5";
 const ACCENT = "#2456d6", BAD = "#c62828";
 
 class Boundary extends Component {
@@ -27,13 +30,6 @@ class Boundary extends Component {
     }
     return this.props.children;
   }
-}
-
-function shade(color, kind) {
-  const c = new THREE.Color(color);
-  if (kind === "dark") c.offsetHSL(0, 0, -0.13);
-  if (kind === "light") c.offsetHSL(0, 0, 0.1);
-  return c;
 }
 
 function Floor({ scene }) {
@@ -140,6 +136,19 @@ function CameraRig({ presets, request }) {
   return null;
 }
 
+// Gives the buttons outside the Canvas a way to take a picture of what is on screen.
+function PictureTaker({ takeRef }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    takeRef.current = () => new Promise((resolve, reject) => {
+      gl.render(scene, camera);                           // draw the current frame, then read it back
+      gl.domElement.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no picture"))), "image/png");
+    });
+    return () => { takeRef.current = null; };
+  }, [gl, scene, camera, takeRef]);
+  return null;
+}
+
 function Lights({ scene }) {
   const target = useMemo(() => new THREE.Object3D(), []);
   const [cx, cz] = scene.centre, s = scene.span;
@@ -162,6 +171,43 @@ export default function Room3D({ room, items, catalogItems, check, selectedId, o
   const presets = useMemo(() => cameraPresets(room, baseScene), [room, baseScene]);
   const [request, setRequest] = useState({ name: "corner", nonce: 0 });
   const [cutaway, setCutaway] = useState(false);
+  const takeRef = useRef(null);
+  const [saving, setSaving] = useState("");
+  const [saveNote, setSaveNote] = useState("");
+
+  async function savePng() {
+    setSaving("png"); setSaveNote("");
+    try {
+      saveBlob(await takeRef.current(), exportFileName("png"));
+    } catch {
+      setSaveNote("Could not save the picture. Please try again.");
+    } finally {
+      setSaving("");
+    }
+  }
+
+  function saveIfc() {                                    // for Revit: File > Open > IFC
+    setSaving("ifc"); setSaveNote("");
+    try {
+      const name = exportFileName("ifc");
+      saveBlob(new Blob([buildIfc(scene, { fileName: name }).text], { type: "application/x-step" }), name);
+    } catch {
+      setSaveNote("Could not make the Revit file. Please try again.");
+    } finally {
+      setSaving("");
+    }
+  }
+
+  async function saveGlb() {
+    setSaving("glb"); setSaveNote("");
+    try {
+      saveBlob(await makeGlb(scene), exportFileName("glb"));
+    } catch {
+      setSaveNote("Could not make the 3D file. Please try again.");
+    } finally {
+      setSaving("");
+    }
+  }
   const failing = new Set(check ? check.failing_ids : []);
   const selected = scene.items.find((i) => i.id === selectedId) || null;
   const cx = scene.centre[0], cz = scene.centre[1];
@@ -177,6 +223,18 @@ export default function Room3D({ room, items, catalogItems, check, selectedId, o
           <input type="checkbox" checked={cutaway} onChange={(e) => setCutaway(e.target.checked)} data-testid="cutaway" />
           {" "}Cutaway walls
         </label>
+        <span className="view3d-spacer" />
+        <button type="button" className="tool" onClick={savePng} disabled={!!saving} data-testid="download-png">
+          {saving === "png" ? "Saving…" : "Download PNG"}
+        </button>
+        <button type="button" className="tool" onClick={saveGlb} disabled={!!saving} data-testid="download-glb">
+          {saving === "glb" ? "Making…" : "Download GLB"}
+        </button>
+        <button type="button" className="tool" onClick={saveIfc} disabled={!!saving} data-testid="download-ifc"
+          title="IFC file: open it in Revit with File > Open > IFC">
+          {saving === "ifc" ? "Making…" : "Download IFC (Revit)"}
+        </button>
+        {saveNote && <span className="view3d-note" role="alert">{saveNote}</span>}
       </div>
       <Boundary>
         <Canvas shadows camera={{ fov: 45, near: 0.1, far: 1000, position: presets.corner.position }} dpr={[1, 2]}
@@ -196,6 +254,7 @@ export default function Room3D({ room, items, catalogItems, check, selectedId, o
           <OrbitControls makeDefault enableDamping dampingFactor={0.1} minDistance={2} maxDistance={scene.span * 4}
             maxPolarAngle={Math.PI / 2 - 0.02} zoomSpeed={0.9} />
           <CameraRig presets={presets} request={request} />
+          <PictureTaker takeRef={takeRef} />
         </Canvas>
       </Boundary>
       <p className="view3d-help">Drag to orbit, wheel or pinch to zoom, right-drag to pan. Click a piece of furniture to select it.</p>

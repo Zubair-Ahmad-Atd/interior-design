@@ -21,6 +21,11 @@ const LayoutEditor = dynamic(() => import("./LayoutEditor"), {
   loading: () => <p className="sub">Loading the editor…</p>,
 });
 
+const Room3D = dynamic(() => import("./Room3D"), {      // downloaded only when the 3D tab is opened
+  ssr: false,
+  loading: () => <p className="sub">Loading the 3D view…</p>,
+});
+
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const SAMPLES = [
   { label: "Rectangle room", file: "rect.json" },
@@ -102,6 +107,7 @@ export default function Home() {
   const [addType, setAddType] = useState("team_desk");
   const [editNote, setEditNote] = useState("");
   const [snapping, setSnapping] = useState(false);
+  const [view, setView] = useState("2d");                  // which tab: "2d" or "3d"
   const [showSizes, setShowSizes] = useState(true);
   const [measuring, setMeasuring] = useState(false);
   const [picks, setPicks] = useState([]);                      // up to two item ids for the Measure tool
@@ -665,10 +671,20 @@ export default function Home() {
             )}
             <div style={{ height: 12 }} />
             {hasLayout && layoutRoom ? (
+              <>
+              <div className="view-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={view === "2d"} onClick={() => setView("2d")} data-testid="tab-2d">2D editor</button>
+                <button type="button" role="tab" aria-selected={view === "3d"} onClick={() => setView("3d")} data-testid="tab-3d">3D view</button>
+              </div>
               <div className="editor-body">
-                <LayoutEditor room={layoutRoom} items={items} catalogItems={catalogItems} check={check}
+{view === "3d" ? (
+                  <Room3D room={layoutRoom} items={items} catalogItems={catalogItems} check={check}
+                    selectedId={selectedId} onSelect={setSelectedId} />
+                ) : (
+                                <LayoutEditor room={layoutRoom} items={items} catalogItems={catalogItems} check={check}
                   selectedId={selectedId} onSelect={setSelectedId} onMove={moveSelected}
                   showSizes={showSizes} measuring={measuring} picks={picks} onPick={pickItem} />
+                )}
                 <div className="panel" data-testid="edit-panel">
                   <label className="check-row" style={{ marginTop: 0 }}>
                     <input type="checkbox" checked={showSizes} onChange={(e) => setShowSizes(e.target.checked)} data-testid="show-sizes" />
@@ -726,6 +742,7 @@ export default function Home() {
                   <p className="hint">Keys: R rotates, Delete removes, Ctrl+Z undoes, Ctrl+Y redoes.</p>
                 </div>
               </div>
+              </>
             ) : svgUrl && <img className="layout-img" src={svgUrl} alt="Drawn floor plan with the furniture layout" />}
             <div className="row">
               {["svg", "pdf", "txt"].map((f) => (

@@ -100,3 +100,15 @@ button.tool.active { background: var(--accent); color: var(--accent-text); borde
 .switch.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .people { margin: 12px 0 0; }
 .people small { color: var(--muted); font-weight: 400; }
+
+/* ---- 3D view (Phase 6) ---- */
+.view-tabs { display: flex; gap: 8px; margin: 12px 0 8px; }
+.view-tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.view3d { position: relative; flex: 1 1 520px; min-width: 0; height: 600px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #eef1f5; }
+.view3d canvas { display: block; }
+.view3d-bar { position: absolute; z-index: 2; top: 10px; left: 10px; right: 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.view3d-bar button { padding: 6px 12px; background: rgba(255,255,255,.92); color: #1d2330; }
+.view3d-toggle { background: rgba(255,255,255,.92); color: #1d2330; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: .9rem; }
+.view3d-help { position: absolute; z-index: 2; left: 10px; bottom: 8px; margin: 0; font-size: .8rem; color: #4b5563; background: rgba(255,255,255,.8); padding: 2px 8px; border-radius: 6px; }
+.view3d-card { position: absolute; z-index: 2; right: 10px; bottom: 10px; max-width: 280px; background: rgba(255,255,255,.95); color: #1d2330; border: 1px solid #2456d6; border-radius: 8px; padding: 8px 12px; font-size: .9rem; }
+.view3d-problems { margin: 6px 0 0; padding-left: 18px; color: #c62828; }

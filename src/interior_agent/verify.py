@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from interior_agent.catalog import CATALOG, PlacedItem
 from interior_agent.checker import MIN_GAP_FT, check_layout
 from interior_agent.measure import measure_layout
-from interior_agent.requirements import Requirements, required_counts
+from interior_agent.requirements import AREA_WARNING_RATIO, Requirements, people_count, required_counts
 from interior_agent.room import Room, floor_polygon, wall_length
 
 DISTANCE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:ft|feet|foot)\b", re.IGNORECASE)
@@ -39,6 +39,32 @@ def area_message(room: Room, req: Requirements) -> str | None:
         return (f"Not enough floor area: the furniture needs about {need:.0f} sq ft but the room "
                 f"has {area:.0f} sq ft. Reduce the request or use a bigger room.")
     return None
+
+
+def fill_report(room: Room, req: Requirements) -> dict:
+    """How much of the floor the request would use, for the warning under the form.
+
+    level: "empty" (nothing asked), "ok", "crowded" (more than 60% of the floor)
+    or "too_big" (more furniture than floor).
+    """
+    need = sum(n * CATALOG[kind].width * CATALOG[kind].depth
+               for kind, n in required_counts(req).items())
+    area = floor_polygon(room).area
+    ratio = need / area if area else 0.0
+    message = ""
+    if need == 0:
+        level = "empty"
+    elif need > area:
+        level, message = "too_big", area_message(room, req) or ""
+    elif ratio > AREA_WARNING_RATIO:
+        level = "crowded"
+        message = (f"These items would fill about {ratio * 100:.0f}% of the floor ({need:.0f} of "
+                   f"{area:.0f} sq ft). Walking gaps of {MIN_GAP_FT:g} ft need space too, so the layout may "
+                   "not fit or may feel tight. Consider fewer items or a bigger room.")
+    else:
+        level = "ok"
+    return {"people": people_count(req), "need_sqft": round(need, 1), "area_sqft": round(area, 1),
+            "fill_percent": round(ratio * 100), "level": level, "message": message}
 
 
 def missing_items(req: Requirements, items: list[PlacedItem]) -> list[str]:

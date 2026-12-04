@@ -148,3 +148,51 @@ $env:RUN_LIVE = "1"; uv run pytest tests/test_live.py -s
 
 User mistakes come back as `{"errors": ["plain sentence", ...]}` with code 400 (503 or 502 if the AI model is unavailable).
 Every run writes a step-by-step log to `logs/api_*.jsonl`.
+
+
+## Input form and text box (Phase 2)
+
+Step 2 of the page has two ways to say what the office needs, and you can use both:
+
+- **Form**: + and - buttons for staff desks, managers, team leads and meeting seats, and Yes/No switches for reception and lounge. A warning appears when the items would fill more than 60% of the floor.
+- **Text box**: type a sentence and press *Fill the form from my text* to set the numbers (this needs the AI). Anything else you type, such as "keep the window side free", is sent to the AI planner as extra wishes.
+
+Untick *Use the AI planner* for an instant layout from the built-in rule-based planner. The form also falls back to this planner when no AI key is set up.
+
+Test it: `uv run pytest` and, in the `web` folder, `npm test`.
+
+## Phase 3 - Editable 2D (drag and drop)
+
+- Backend: `POST /layout/check` (rule problems in plain words, no AI), `POST /layout/snap` (nearest free spot), `POST /layout/svg` (draw the current items).
+- Web: `web/lib/layout.mjs` (history of the last 50 states, move/rotate/add/delete), `web/app/LayoutEditor.js` (react-konva canvas), and the shared state in `web/app/page.js`.
+- Walls, door, windows and pillars are locked. Items drag in 0.5 ft steps; a bad drop turns red with the reason; "Snap to nearest free spot" fixes it.
+- Keys: R rotate, Delete remove, Ctrl+Z undo, Ctrl+Y redo.
+
+## Phase 4 - Sizes in feet and click-to-click distance
+
+- Every item shows "L x W ft" (swapped when rotated) and every wall shows its length; the **Show sizes** box turns them off.
+- **Measure**: click item A then item B to draw the edge-to-edge line with its length in feet (red under 3 ft, green otherwise). A third click starts again, Esc clears.
+- The distance code is `web/lib/measure.mjs`. `web/lib/measure.fixture.json` holds 123 pairs with the Shapely distance from the checker's own `footprint()`. Rewrite it with `PYTHONPATH=src python scripts/make_measure_fixture.py`.
+
+## Phase 5 - Downloadable explanation with the 2D
+
+- `POST /layout/export` (room, current items, first items, explanation, format `svg`/`pdf`/`txt`) re-checks the layout, redraws it with sizes in feet and returns the file.
+- Every file holds the drawing, the AI's explanation and a code-written **Details** section: checker result, what changed since the first version, every item with its size, and edge-to-edge distances.
+- The page has three buttons: Download SVG, PDF, TXT.
+
+## Phase 6 - 3D view of the current 2D
+
+- `web/lib/scene3d.mjs` turns the shared layout into shapes (floor, 9 ft walls with door and window gaps, pillars, furniture at catalog size, camera presets, cutaway). `web/lib/scene3d.test.mjs` tests it with `npm test`.
+- `web/app/Room3D.js` draws them with three.js and react-three-fiber. It is loaded only when the **3D view** tab is opened.
+- Controls: drag to orbit, wheel or pinch to zoom, right-drag to pan. Buttons: Top, Front, Corner, Walkthrough (eye height 5.5 ft), Cutaway walls. Click a piece of furniture to select it; the same selection shows in the 2D editor.
+- After pulling this phase run `npm install` in `web/` (adds three, @react-three/fiber, @react-three/drei).
+
+## Phase 7 - Downloadable 3D
+
+Three buttons in the 3D tab, all built in the browser:
+
+- **Download PNG**: the 3D view exactly as drawn (the canvas keeps its drawing buffer).
+- **Download GLB**: a clean model for Blender or Windows 3D Viewer, made with `GLTFExporter` in binary mode. It holds only the room (no ground, lights, selection outline, red tint or cutaway; walls full height). The whole room hangs under one node scaled by 0.3048, so a 30 ft room is about 9.1 m.
+- **Download IFC (Revit)**: an IFC2X3 text file written by `web/lib/ifc.mjs`. In Revit use File > Open > IFC (or Insert > Link IFC). The floor is an IfcSlab, wall pieces IfcWall, window glass IfcPlate, pillars IfcColumn, each furniture item one IfcFurnishingElement named with its id and size. Units are metres.
+
+Files are named `interior-3d-YYYY-MM-DD.png` / `.glb` / `.ifc`. Rules and tests: `web/lib/export3d.mjs`, `web/lib/ifc.mjs`.

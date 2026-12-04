@@ -108,7 +108,7 @@ def _items_text(items: list[PlacedItem]) -> str:
 
 
 def _first_message(room_summary: str, req: Requirements, start_items: list[PlacedItem],
-                   change_text: str | None) -> str:
+                   change_text: str | None, notes: str = "") -> str:
     parts = [f"ROOM SUMMARY (also available from get_room_summary):\n{room_summary}"]
     if change_text:
         parts.append("CURRENT LAYOUT (it passes the checker):\n" + _items_text(start_items))
@@ -119,6 +119,9 @@ def _first_message(room_summary: str, req: Requirements, start_items: list[Place
     counts = {k: v for k, v in required_counts(req).items() if v}
     parts.append("REQUIREMENTS:\n" + json.dumps(req.model_dump()) +
                  "\nItems to place (catalog type: count): " + json.dumps(counts))
+    if notes.strip():
+        parts.append("SPECIAL WISHES FROM THE USER (follow them when the checker rules still pass; "
+                     "never let them change the counts above):\n" + notes.strip())
     parts.append("Plan the layout now. Place all items in as few turns as possible by calling "
                  "several place_item tools in the same turn, and place EVERY item listed above.")
     return "\n\n".join(parts)
@@ -140,7 +143,8 @@ def _explanation_fix(issues: list[str]) -> str:
 
 def run_agent(room: Room, req: Requirements, llm: LLM, *, log_path: str | Path | None = None,
               max_steps: int = MAX_STEPS, start_items: list[PlacedItem] | None = None,
-              change_text: str | None = None, render_stem: str | Path | None = None) -> AgentResult:
+              change_text: str | None = None, render_stem: str | Path | None = None,
+              notes: str = "") -> AgentResult:
     """Plan a layout (or, with change_text, change an existing one)."""
     errors = validate_room(room)
     if errors:
@@ -163,7 +167,7 @@ def run_agent(room: Room, req: Requirements, llm: LLM, *, log_path: str | Path |
     ws = Workspace(room, start_items, render_stem)
     chat = llm.new_chat(SYSTEM_PROMPT, TOOL_SPECS)
     message: str | list[ToolResult] = _first_message(
-        ws.call("get_room_summary", {}), req, ws.item_list(), change_text)
+        ws.call("get_room_summary", {}), req, ws.item_list(), change_text, notes)
     explanation_fixes = 0
 
     for step in range(1, max_steps + 1):

@@ -1,12 +1,29 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { fromRoomText } from "../lib/room.mjs";
+import { distanceLabel, measureItems } from "../lib/measure.mjs";
+import {
+  addItem, commitHistory, newHistory, problemsFor, redoHistory, removeItem, replaceItem, roomCentre, rotateItem,
+  undoHistory, moveItem,
+} from "../lib/layout.mjs";
+import { applyParsed, buildLayoutBody, emptyForm, isEmpty, peopleCount, setCount, stepCount, toggleField } from "../lib/form.mjs";
 
 // The canvas needs the browser, so it is loaded on the client only (no server rendering).
 const RoomEditor = dynamic(() => import("./RoomEditor"), {
   ssr: false,
   loading: () => <p className="sub">Loading the canvas…</p>,
+});
+
+const LayoutEditor = dynamic(() => import("./LayoutEditor"), {
+  ssr: false,
+  loading: () => <p className="sub">Loading the editor…</p>,
+});
+
+const Room3D = dynamic(() => import("./Room3D"), {      // downloaded only when the 3D tab is opened
+  ssr: false,
+  loading: () => <p className="sub">Loading the 3D view…</p>,
 });
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -15,7 +32,7 @@ const SAMPLES = [
   { label: "L-shaped room", file: "l_shape.json" },
   { label: "Room with pillars", file: "pillars.json" },
 ];
-const EXAMPLE_REQUIREMENTS =
+const EXAMPLE_TEXT =
   "6 staff, 1 manager, 1 team lead, a meeting area for 6 people and a reception";
 
 // Turn anything that can go wrong into a list of plain sentences.
@@ -73,7 +90,28 @@ function writeStored({ mode, key, model, remember }) {
 
 export default function Home() {
   const [roomJson, setRoomJson] = useState("");
-  const [requirementsText, setRequirementsText] = useState(EXAMPLE_REQUIREMENTS);
+  const [requirementsText, setRequirementsText] = useState("");   // the text box
+  const [fields, setFields] = useState([]);              // the form's rows, from GET /catalog
+  const [form, setForm] = useState({});                  // the form's numbers
+  const [useAi, setUseAi] = useState(true);
+  const [fill, setFill] = useState(null);                // how full the floor would be
+  const [formNote, setFormNote] = useState("");
+  const [parsing, setParsing] = useState(false);
+  // The shared layout state: ONE copy of the items that the editor, the checker and the text edits all use.
+  const [hist, setHist] = useState(newHistory([]));
+  const items = hist.present;
+  const [layoutRoomJson, setLayoutRoomJson] = useState("");   // the room the layout was made for
+  const [check, setCheck] = useState(null);                   // the checker's answer for `items`
+  const [selectedId, setSelectedId] = useState(null);
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [addType, setAddType] = useState("team_desk");
+  const [editNote, setEditNote] = useState("");
+  const [snapping, setSnapping] = useState(false);
+  const [view, setView] = useState("2d");                  // which tab: "2d" or "3d"
+  const [showSizes, setShowSizes] = useState(true);
+  const [measuring, setMeasuring] = useState(false);
+  const [picks, setPicks] = useState([]);                      // up to two item ids for the Measure tool
+  const checkSeq = useRef(0);
   const [changeText, setChangeText] = useState("");
   const [result, setResult] = useState(null);
   const [errors, setErrors] = useState([]);
@@ -97,7 +135,55 @@ export default function Home() {
     setUserModel(stored.model || "");
     setRemember(!!stored.remember);
     fetch(`${API}/llm/info`).then((r) => r.json()).then(setLlmInfo).catch(() => {});
+    fetch(`${API}/catalog`).then((r) => r.json()).then((c) => {
+      setCatalogItems(c.items);
+      setFields(c.requirement_fields);
+      setForm(emptyForm(c.requirement_fields));
+    }).catch(() => {});
   }, []);
+
+  // The room the layout belongs to, read from its JSON text.
+  const layoutRoom = useMemo(() => {
+    if (!layoutRoomJson) return null;
+    const parsed = fromRoomText(layoutRoomJson);
+    return parsed.room || null;
+  }, [layoutRoomJson]);
+
+  // Every change to the items (a drag, a rotate, undo, an AI edit...) is checked by the backend.
+  useEffect(() => {
+    if (!layoutRoomJson || items.length === 0) { setCheck(null); return undefined; }
+    const seq = ++checkSeq.current;
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(`${API}/layout/check`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ room_json: layoutRoomJson, items }),
+        });
+        const data = await r.json();
+        if (seq === checkSeq.current && r.ok) setCheck(data);
+      } catch {
+        /* the status simply stays as it was */
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [layoutRoomJson, items]);
+
+  // The warning under the form: how much of the floor the request would fill.
+  useEffect(() => {
+    if (!roomJson.trim() || !fields.length || isEmpty(form)) { setFill(null); return undefined; }
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(`${API}/requirements/check`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ room_json: roomJson, requirements: form }),
+        });
+        setFill(r.ok ? await r.json() : null);
+      } catch {
+        setFill(null);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [roomJson, form, fields]);
 
   useEffect(() => {
     if (!settingsOpen) return undefined;
@@ -169,8 +255,8 @@ export default function Home() {
     }
   }
 
-  async function run(path, body) {
-    if (ownKeyMissing()) return undefined;
+  async function run(path, body, { needsAi = true } = {}) {
+    if (needsAi && ownKeyMissing()) return undefined;
     setBusy(true);
     setErrors([]);
     try {
@@ -184,29 +270,160 @@ export default function Home() {
     }
   }
 
-  const generate = () =>
-    run("/layout", { room_json: roomJson, requirements_text: requirementsText });
+  async function generate() {
+    const built = buildLayoutBody({ roomJson, form, text: requirementsText, useAi });
+    if (built.error) { setErrors([built.error]); return; }
+    setFormNote("");
+    const data = await run("/layout", built.body, { needsAi: useAi });
+    if (data) {                                   // a new layout: start a fresh editing history
+      setHist(newHistory(data.items || []));
+      setLayoutRoomJson(roomJson);
+      setSelectedId(null);
+      setEditNote("");
+      setCheck(null);
+    }
+  }
+
+  // The chat box: read the sentence and fill the form, so the numbers can be checked before generating.
+  async function fillFromText() {
+    if (ownKeyMissing()) return;
+    setParsing(true);
+    setErrors([]);
+    setFormNote("");
+    try {
+      const data = await callApi("/requirements/parse", { text: requirementsText }, llmHeaders());
+      if (data.requirements) {
+        setForm(applyParsed(fields, form, data.requirements));
+        setRequirementsText("");
+        setFormNote("The form was filled from your text. Check the numbers, then press Generate.");
+      } else {
+        setFormNote(data.question || "I could not read that. Please add more detail.");
+      }
+    } catch (list) {
+      setErrors(Array.isArray(list) ? list : ["Something unexpected went wrong."]);
+    } finally {
+      setParsing(false);
+    }
+  }
 
   async function applyChange() {
     const data = await run("/layout/edit", {
-      room_json: roomJson,
+      room_json: layoutRoomJson,
       requirements: result.requirements,
-      items: result.items,
+      items,
       change_text: changeText,
     });
-    if (data && data.ok) setChangeText("");
+    if (data && data.ok) {                        // the AI's edit joins the same history, so undo works on it
+      setHist((h) => commitHistory(h, data.items));
+      setChangeText("");
+      setEditNote("");
+    }
   }
 
-  function downloadSvg() {
-    const url = URL.createObjectURL(new Blob([result.svg], { type: "image/svg+xml" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "layout.svg";
-    link.click();
-    URL.revokeObjectURL(url);
+  // ----- editing by hand -----
+  const commitItems = (next) => setHist((h) => commitHistory(h, next));
+  const moveSelected = (id, x, y) => { commitItems(moveItem(hist.present, id, x, y)); setEditNote(""); };
+
+  async function askSnap(list, id) {
+    const r = await callApi("/layout/snap", { room_json: layoutRoomJson, items: list, item_id: id });
+    return r;
   }
 
-  const hasLayout = result && result.items && result.items.length > 0;
+  async function snapSelected() {
+    if (!selectedId) return;
+    setSnapping(true);
+    try {
+      const r = await askSnap(items, selectedId);
+      if (r.moved) commitItems(replaceItem(items, r.item));
+      setEditNote(r.message);
+    } catch (list) {
+      setEditNote((Array.isArray(list) ? list : ["Something unexpected went wrong."]).join(" "));
+    } finally {
+      setSnapping(false);
+    }
+  }
+
+  async function addFromCatalog() {
+    if (!layoutRoom) return;
+    const [cx, cy] = roomCentre(layoutRoom.corners);
+    const added = addItem(items, addType, cx, cy);
+    setSnapping(true);
+    try {
+      const r = await askSnap(added.items, added.id);          // put it in the nearest free spot straight away
+      commitItems(r.moved ? replaceItem(added.items, r.item) : added.items);
+      setEditNote(r.moved ? `${added.id} was added in the nearest free spot.` : r.message);
+    } catch {
+      commitItems(added.items);
+    } finally {
+      setSnapping(false);
+    }
+    setSelectedId(added.id);
+  }
+
+  // Measure tool: click A, click B; a third click starts again from that item.
+  const pickItem = (id) => setPicks((p) => (p.length === 1 && p[0] === id ? p : p.length === 1 ? [p[0], id] : [id]));
+  const toggleMeasure = () => { setMeasuring((m) => !m); setPicks([]); };
+
+  const rotateSelected = () => selectedId && commitItems(rotateItem(items, selectedId));
+  const deleteSelected = () => {
+    if (!selectedId) return;
+    commitItems(removeItem(items, selectedId));
+    setSelectedId(null);
+  };
+  const undo = () => { setHist(undoHistory); setEditNote(""); };
+  const redo = () => { setHist(redoHistory); setEditNote(""); };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") { setPicks([]); return; }
+      const tag = (e.target && e.target.tagName) || "";
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || items.length === 0) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if ((e.ctrlKey || e.metaKey) && (key === "y" || (key === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
+      else if (selectedId && key === "r") { e.preventDefault(); rotateSelected(); }
+      else if (selectedId && (key === "delete" || key === "backspace")) { e.preventDefault(); deleteSelected(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const measured = picks.length === 2 ? measureItems(items, picks[0], picks[1], catalogItems) : null;
+  const edited = result && JSON.stringify(items) !== JSON.stringify(result.items);
+
+  // Download the drawing and its explanation as SVG, PDF or TXT. The backend redraws the layout as it is now.
+  const [downloading, setDownloading] = useState("");
+  async function downloadFile(format) {
+    setDownloading(format);
+    try {
+      const r = await fetch(`${API}/layout/export`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          room_json: layoutRoomJson, items, original_items: result.items,
+          explanation: result.explanation || "", format,
+        }),
+      });
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        setErrors(data.errors || ["Could not make the file. Please try again."]);
+        return;
+      }
+      const url = URL.createObjectURL(await r.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `layout.${format}`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setErrors(["Could not reach the server to make the file. Is the backend running?"]);
+    } finally {
+      setDownloading("");
+    }
+  }
+
+  const hasLayout = items.length > 0;
+  const selectedItem = items.find((i) => i.id === selectedId) || null;
+  const checkOk = check ? check.passed : !!(result && result.ok && result.checker_passed);
 
   return (
     <main>
@@ -342,17 +559,76 @@ export default function Home() {
           {roomNote && roomMode === "draw" && <div className="box ok" role="status" data-testid="room-note">{roomNote}</div>}
         </section>
 
-        <section className="card">
+        <section className="card wide">
           <h2>2. What the office needs</h2>
-          <label htmlFor="req">Requirements</label>
-          <textarea id="req" value={requirementsText}
-            onChange={(e) => setRequirementsText(e.target.value)} />
+          <p className="hint">Use the form, the text box, or both. The form sets the numbers; the text box is for anything extra.</p>
+          <div className="two-col">
+            <div>
+              <h3 className="col-title">Form</h3>
+              {fields.length === 0 && <p className="hint">Loading the form… (is the backend running?)</p>}
+              {fields.map((f) => (
+                <div className="stepper-row" key={f.key}>
+                  <div className="stepper-text">
+                    <strong>{f.label}</strong>
+                    <small>{f.help}</small>
+                  </div>
+                  {f.kind === "count" ? (
+                    <div className="stepper" role="group" aria-label={f.label}>
+                      <button type="button" aria-label={`Fewer ${f.label}`} onClick={() => setForm(stepCount(form, f, -1))}
+                        disabled={form[f.key] <= f.min}>−</button>
+                      <input type="text" inputMode="numeric" aria-label={`${f.label} number`} value={form[f.key] ?? 0}
+                        onChange={(e) => setForm(setCount(form, f, e.target.value))} data-testid={`count-${f.key}`} />
+                      <button type="button" aria-label={`More ${f.label}`} onClick={() => setForm(stepCount(form, f, 1))}
+                        disabled={form[f.key] >= f.max}>+</button>
+                    </div>
+                  ) : (
+                    <button type="button" role="switch" aria-checked={!!form[f.key]} aria-label={f.label}
+                      className={form[f.key] ? "switch on" : "switch"} onClick={() => setForm(toggleField(form, f.key))}
+                      data-testid={`toggle-${f.key}`}>{form[f.key] ? "Yes" : "No"}</button>
+                  )}
+                </div>
+              ))}
+              {fields.length > 0 && (
+                <p className="people" data-testid="people">
+                  People in the office: <strong>{peopleCount(form)}</strong> <small>(staff + managers + team leads)</small>
+                </p>
+              )}
+              {fill && fill.level === "too_big" && <div className="box error" role="alert" data-testid="fill-warning">{fill.message}</div>}
+              {fill && fill.level === "crowded" && <div className="box warn" role="status" data-testid="fill-warning">{fill.message}</div>}
+              {fill && fill.level === "ok" && (
+                <p className="hint" data-testid="fill-ok">The items would use about {fill.fill_percent}% of the {fill.area_sqft} sq ft floor.</p>
+              )}
+            </div>
+
+            <div>
+              <h3 className="col-title">Text box</h3>
+              <label htmlFor="req">Extra wishes, or a sentence</label>
+              <textarea id="req" value={requirementsText} placeholder={`For example: ${EXAMPLE_TEXT}`}
+                onChange={(e) => setRequirementsText(e.target.value)} maxLength={1000} />
+              <p className="hint">
+                Type a sentence and press <em>Fill the form</em> to set the numbers. Anything else, such as
+                “keep the window side free”, is sent to the AI as extra wishes when you generate.
+              </p>
+              <div className="row">
+                <button type="button" onClick={fillFromText} disabled={parsing || busy || !requirementsText.trim()}
+                  data-testid="fill-form">{parsing ? "Reading…" : "Fill the form from my text"}</button>
+              </div>
+              {formNote && <div className="box info" role="status" data-testid="form-note">{formNote}</div>}
+
+              <label className="check" style={{ marginTop: 16 }}>
+                <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} data-testid="use-ai" />
+                <span>Use the AI planner <span className="hint">(slower, explains in detail, reads your extra wishes).
+                  Untick for an instant layout from the built-in planner, with no AI.</span></span>
+              </label>
+            </div>
+          </div>
+
           <div className="row">
-            <button className="primary" onClick={generate} disabled={busy || !roomJson.trim()}>
-              {busy ? "Working… this can take a few minutes" : "Generate layout"}
+            <button className="primary" onClick={generate} disabled={busy || !roomJson.trim()} data-testid="generate">
+              {busy ? (useAi ? "Working… this can take a few minutes" : "Working…") : "Generate layout"}
             </button>
           </div>
-          {busy && (
+          {busy && useAi && (
             <div className="box info" role="status">
               The AI is placing furniture and running the checker after each step. On the free Gemini tier the calls are spaced out to stay under its limit of 15 per minute, so a run can take a few minutes. Please wait.
             </div>
@@ -366,7 +642,7 @@ export default function Home() {
           {result && result.question && (
             <div className="box warn" role="status">
               <strong>One more detail needed:</strong> {result.question}
-              <div>Add the answer to the requirements box and press Generate again.</div>
+              <div>Add the answer to the form or the text box and press Generate again.</div>
             </div>
           )}
         </section>
@@ -374,12 +650,14 @@ export default function Home() {
         {result && !result.question && (
           <section className="card wide">
             <h2>3. The layout</h2>
-            <div className={`box ${result.ok && result.checker_passed ? "ok" : "error"}`} role="status">
-              {result.ok && result.checker_passed
-                ? "Checker result: PASS. " + result.message
+            <div className={`box ${checkOk ? "ok" : "error"}`} role="status" data-testid="check-status">
+              {check
+                ? (check.passed
+                  ? `Checker result: PASS. ${edited ? "Your edited layout follows every rule." : result.message}`
+                  : `Checker result: ${check.problems.length} problem(s). The items with a problem are red.`)
                 : result.message}
-              {result.problems.length > 0 && (
-                <ul>{result.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
+              {(check ? check.problems.map((p) => p.message) : result.problems).length > 0 && (
+                <ul>{(check ? check.problems.map((p) => p.message) : result.problems).map((m, i) => <li key={i}>{m}</li>)}</ul>
               )}
             </div>
             {result.warnings.length > 0 && (
@@ -389,17 +667,95 @@ export default function Home() {
               </div>
             )}
             {result.llm && (
-              <p className="sub" data-testid="llm-used">Made with {result.llm.source}, model {result.llm.model}.</p>
+              <p className="sub" data-testid="llm-used">Made with {result.llm.source}{result.llm.model ? `, model ${result.llm.model}` : ""}.</p>
             )}
             <div style={{ height: 12 }} />
-            {svgUrl && <img className="layout-img" src={svgUrl} alt="Drawn floor plan with the furniture layout" />}
+            {hasLayout && layoutRoom ? (
+              <>
+              <div className="view-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={view === "2d"} onClick={() => setView("2d")} data-testid="tab-2d">2D editor</button>
+                <button type="button" role="tab" aria-selected={view === "3d"} onClick={() => setView("3d")} data-testid="tab-3d">3D view</button>
+              </div>
+              <div className="editor-body">
+{view === "3d" ? (
+                  <Room3D room={layoutRoom} items={items} catalogItems={catalogItems} check={check}
+                    selectedId={selectedId} onSelect={setSelectedId} />
+                ) : (
+                                <LayoutEditor room={layoutRoom} items={items} catalogItems={catalogItems} check={check}
+                  selectedId={selectedId} onSelect={setSelectedId} onMove={moveSelected}
+                  showSizes={showSizes} measuring={measuring} picks={picks} onPick={pickItem} />
+                )}
+                <div className="panel" data-testid="edit-panel">
+                  <label className="check-row" style={{ marginTop: 0 }}>
+                    <input type="checkbox" checked={showSizes} onChange={(e) => setShowSizes(e.target.checked)} data-testid="show-sizes" />
+                    {" "}Show sizes
+                  </label>
+                  <div className="row" style={{ marginTop: 8 }}>
+                    <button type="button" onClick={toggleMeasure} className={measuring ? "primary" : ""} data-testid="measure-toggle">
+                      {measuring ? "Measuring: click two items" : "Measure"}
+                    </button>
+                  </div>
+                  {measured && (
+                    <div className={`box ${measured.enough ? "ok" : "error"}`} data-testid="measure-result">
+                      {picks[0]} to {picks[1]}: {distanceLabel(measured.distance)} edge to edge.{" "}
+                      {measured.enough ? "Enough room to walk (3 ft or more)." : "Under the 3 ft walking gap."}
+                    </div>
+                  )}
+                  {measuring && (
+                    <p className="hint" data-testid="measure-hint">
+                      {picks.length === 0 ? "Click the first item." : picks.length === 1 ? `${picks[0]} picked. Click the second item.`
+                        : "Click any item to start a new measurement. Esc clears it."}
+                    </p>
+                  )}
+                  <div className="row" style={{ marginTop: 0 }}>
+                    <button type="button" onClick={undo} disabled={hist.past.length === 0} data-testid="layout-undo">Undo</button>
+                    <button type="button" onClick={redo} disabled={hist.future.length === 0} data-testid="layout-redo">Redo</button>
+                  </div>
+                  <h3 style={{ marginTop: 14 }}>Add an item</h3>
+                  <div className="row" style={{ marginTop: 0 }}>
+                    <select value={addType} onChange={(e) => setAddType(e.target.value)} aria-label="Item to add" style={{ width: "auto", flex: 1 }}>
+                      {catalogItems.map((c) => <option key={c.type} value={c.type}>{c.label} ({c.width_ft} x {c.depth_ft} ft)</option>)}
+                    </select>
+                    <button type="button" onClick={addFromCatalog} disabled={snapping} data-testid="add-item">Add</button>
+                  </div>
+                  <h3 style={{ marginTop: 14 }}>{selectedItem ? `Selected: ${selectedItem.id}` : "No item selected"}</h3>
+                  {selectedItem ? (
+                    <>
+                      <p className="sub">
+                        {(catalogItems.find((c) => c.type === selectedItem.type) || {}).label}, centre at x {selectedItem.x} ft, y {selectedItem.y} ft, turned {selectedItem.rotation || 0}°.
+                      </p>
+                      {problemsFor(check, selectedItem.id).length > 0 && (
+                        <div className="box error" data-testid="item-problems">
+                          <ul>{problemsFor(check, selectedItem.id).map((m, i) => <li key={i}>{m}</li>)}</ul>
+                        </div>
+                      )}
+                      <div className="row">
+                        <button type="button" onClick={rotateSelected} data-testid="rotate">Rotate 90°</button>
+                        <button type="button" onClick={snapSelected} disabled={snapping} data-testid="snap">Snap to nearest free spot</button>
+                        <button type="button" onClick={deleteSelected} data-testid="delete">Delete</button>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="sub">Click an item to select it, then drag it to move it. Walls, door, windows and pillars are locked.</p>
+                  )}
+                  {editNote && <div className="box info" role="status" data-testid="edit-note">{editNote}</div>}
+                  <p className="hint">Keys: R rotates, Delete removes, Ctrl+Z undoes, Ctrl+Y redoes.</p>
+                </div>
+              </div>
+              </>
+            ) : svgUrl && <img className="layout-img" src={svgUrl} alt="Drawn floor plan with the furniture layout" />}
             <div className="row">
-              <button onClick={downloadSvg} disabled={!result.svg}>Download SVG</button>
+              {["svg", "pdf", "txt"].map((f) => (
+                <button key={f} type="button" onClick={() => downloadFile(f)} disabled={!!downloading} data-testid={`download-${f}`}>
+                  {downloading === f ? "Making…" : `Download ${f.toUpperCase()}`}
+                </button>
+              ))}
             </div>
 
             {result.explanation && (
               <>
                 <h2 style={{ marginTop: 16 }}>Why it is laid out this way</h2>
+                {edited && <p className="hint">This explanation is for the first layout. You have edited it since.</p>}
                 <p className="explanation">{result.explanation}</p>
               </>
             )}
@@ -411,10 +767,13 @@ export default function Home() {
                 <textarea id="change" value={changeText} placeholder="For example: move the meeting room next to the window"
                   onChange={(e) => setChangeText(e.target.value)} />
                 <div className="row">
-                  <button className="primary" onClick={applyChange} disabled={busy || !changeText.trim()}>
+                  <button className="primary" onClick={applyChange} disabled={busy || !changeText.trim() || (check && !check.passed)}>
                     {busy ? "Working…" : "Apply change"}
                   </button>
                 </div>
+                {check && !check.passed && (
+                  <p className="hint">Fix the red items first (try “Snap to nearest free spot”), then ask for a change.</p>
+                )}
               </>
             )}
           </section>

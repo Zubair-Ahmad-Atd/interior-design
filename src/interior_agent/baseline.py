@@ -259,6 +259,32 @@ def generate_baseline(room: Room, req: Requirements) -> BaselineResult:
     return BaselineResult(items, messages)
 
 
+def baseline_explanation(req: Requirements, items: list[PlacedItem]) -> str:
+    """The explanation for a layout made without AI. Written by code from the rules the planner
+    follows, so every sentence is true by construction."""
+    counts: dict[str, int] = {}
+    for item in items:
+        counts[item.type] = counts.get(item.type, 0) + 1
+    placed = ", ".join(f"{n} {CATALOG[kind].label.lower()}" for kind, n in counts.items())
+    lines = [f"This layout was made by the built-in rule-based planner, without AI. It placed: {placed}."]
+    if counts.get("reception_desk"):
+        lines.append("The reception desk is placed as close to the door as space allows, so visitors meet it first.")
+    if counts.get("meeting_table"):
+        near = "the reception desk" if counts.get("reception_desk") else "the door"
+        lines.append(f"The meeting table is placed as close to {near} as space allows, "
+                     "so visitors do not walk through the work area.")
+    if counts.get("manager_cabin") or req.team_leads:
+        lines.append("Manager cabins and team lead desks are placed against a wall where possible, and then as "
+                     "near a window as possible.")
+    if req.staff:
+        lines.append("Staff desks are set in rows through the middle of the room.")
+    if counts.get("sofa"):
+        lines.append("The lounge sofas are against a wall, as far from the door as space allows.")
+    lines.append(f"Everything stays inside the walls, clear of pillars and door swings, with at least "
+                 f"{MIN_GAP_FT:g} ft of walking space between items. The checker verified all of this.")
+    return " ".join(lines)
+
+
 def main() -> None:
     """Draw the standard request in every room in rooms/ (run from the project folder)."""
     for path in sorted(Path("rooms").glob("*.json")):

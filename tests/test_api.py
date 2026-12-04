@@ -299,3 +299,261 @@ def test_llm_info_names_the_default_model_but_no_secret(tmp_path, monkeypatch):
     r = TestClient(create_app(lambda **kw: None, log_dir=tmp_path)).get("/llm/info")
     assert r.json() == {"default_model": "my-default", "default_available": True}
     assert SECRET not in r.text
+
+
+# ---------- Phase 1: GET /catalog and structured requests ----------
+
+def test_catalog_endpoint_returns_sizes_form_rows_and_rules(tmp_path):
+    r = client(ScriptedLLM([]), tmp_path).get("/catalog")
+    body = r.json()
+    assert r.status_code == 200 and body["unit"] == "ft"
+    kinds = [i["type"] for i in body["items"]]
+    assert kinds == ["team_desk", "manager_cabin", "reception_desk", "meeting_table", "sofa"]
+    desk = body["items"][0]
+    assert (desk["width_ft"], desk["depth_ft"], desk["area_sqft"]) == (4.5, 2.5, 11.25)
+    assert [f["key"] for f in body["requirement_fields"]] == [
+        "staff", "managers", "team_leads", "meeting_seats", "reception", "lounge"]
+    assert body["rules"] == {"seats_per_table": 6, "lounge_sofas": 2, "min_gap_ft": 3.0, "max_count": 200,
+                            "area_warning_percent": 60}
+
+
+def test_a_structured_request_gives_the_same_requirements_as_the_sentence(tmp_path):
+    by_sentence = client(good_llm(), tmp_path).post(
+        "/layout", json={"room_json": ROOM_TEXT, "requirements_text": SENTENCE}).json()
+    by_form = client(ScriptedLLM(perfect_script(ROOM, STANDARD_REQUEST)), tmp_path).post(
+        "/layout", json={"room_json": ROOM_TEXT, "requirements": STANDARD_REQUEST.model_dump()}).json()
+    assert by_sentence["ok"] and by_form["ok"], by_form["message"]
+    assert by_form["requirements"] == by_sentence["requirements"] == STANDARD_REQUEST.model_dump()
+    assert by_form["checker_passed"] and by_form["problems"] == []
+
+
+def test_a_structured_request_skips_the_text_parser(tmp_path):
+    llm = ScriptedLLM(perfect_script(ROOM, STANDARD_REQUEST), json_replies=[parsed_reply()])
+    body = client(llm, tmp_path).post(
+        "/layout", json={"room_json": ROOM_TEXT, "requirements": STANDARD_REQUEST.model_dump()}).json()
+    assert body["ok"], body["message"]
+    assert len(llm.json_replies) == 1                  # the parser's reply was never used
+
+
+def test_when_both_are_sent_the_form_gives_the_numbers_and_the_text_is_extra_wishes(tmp_path):
+    llm = ScriptedLLM(perfect_script(ROOM, STANDARD_REQUEST), json_replies=[parsed_reply()])
+    body = client(llm, tmp_path).post(
+        "/layout", json={"room_json": ROOM_TEXT, "requirements_text": "Keep the window side free",
+                         "requirements": STANDARD_REQUEST.model_dump()}).json()
+    assert body["ok"] and body["requirements"] == STANDARD_REQUEST.model_dump()
+    assert len(llm.json_replies) == 1                      # the text was not parsed into numbers
+    assert "SPECIAL WISHES" in llm.received[0] and "Keep the window side free" in llm.received[0]
+
+
+def test_an_empty_structured_request_asks_for_an_item_without_calling_the_model(tmp_path):
+    llm = ScriptedLLM([], json_replies=[])
+    r = client(llm, tmp_path).post("/layout", json={"room_json": ROOM_TEXT, "requirements": {}})
+    body = r.json()
+    assert r.status_code == 200 and not body["ok"] and "at least one item" in body["question"]
+    assert llm.calls_made == 0
+
+
+@pytest.mark.parametrize("bad", [{"staff": -2}, {"meeting_seats": 500}, {"staff": "many"}])
+def test_a_bad_structured_number_is_a_plain_422_error(tmp_path, bad):
+    llm = ScriptedLLM([], json_replies=[])
+    r = client(llm, tmp_path).post("/layout", json={"room_json": ROOM_TEXT, "requirements": bad})
+    assert r.status_code == 422
+    errors = r.json()["errors"]
+    assert errors and "requirements" in errors[0] and "detail" not in r.json()
+    assert llm.calls_made == 0
+
+
+# ---------- Phase 2: the form, the chat box that fills it, and the no-AI planner ----------
+
+def no_key_app(tmp_path):
+    def no_key(**_):
+        raise LLMError("No API key found. Add GEMINI_API_KEY=your-key to the .env file.")
+    return TestClient(create_app(no_key, log_dir=tmp_path))
+
+
+def test_the_form_works_with_no_ai_key_by_using_the_builtin_planner(tmp_path):
+    r = no_key_app(tmp_path).post("/layout", json={"room_json": ROOM_TEXT,
+                                                   "requirements": STANDARD_REQUEST.model_dump()})
+    body = r.json()
+    assert r.status_code == 200 and body["ok"], body["message"]
+    assert body["checker_passed"] and body["problems"] == []
+    assert body["llm"]["model"] is None and "no AI" in body["llm"]["source"]
+    assert any("No AI key" in w for w in body["warnings"])
+    assert "rule-based planner" in body["explanation"]
+
+
+def test_a_typed_sentence_still_needs_the_ai(tmp_path):
+    r = no_key_app(tmp_path).post("/layout", json={"room_json": ROOM_TEXT, "requirements_text": SENTENCE})
+    assert r.status_code == 503 and "GEMINI_API_KEY" in r.json()["errors"][0]
+
+
+def test_use_ai_false_uses_the_planner_and_never_calls_the_model(tmp_path):
+    llm = ScriptedLLM([], json_replies=[])
+    body = client(llm, tmp_path).post("/layout", json={
+        "room_json": ROOM_TEXT, "requirements": STANDARD_REQUEST.model_dump(), "use_ai": False}).json()
+    assert body["ok"] and body["checker_passed"] and llm.calls_made == 0
+    assert body["requirements"] == STANDARD_REQUEST.model_dump()
+
+
+def test_the_planner_says_plainly_when_the_request_does_not_fit(tmp_path):
+    big = {"staff": 150}
+    body = client(ScriptedLLM([]), tmp_path).post("/layout", json={
+        "room_json": ROOM_TEXT, "requirements": big, "use_ai": False}).json()
+    assert not body["ok"] and "Not enough floor area" in body["message"]
+
+
+def test_extra_wishes_reach_the_ai_but_are_marked_unused_by_the_planner(tmp_path):
+    llm = ScriptedLLM(perfect_script(ROOM, STANDARD_REQUEST))
+    body = client(llm, tmp_path).post("/layout", json={
+        "room_json": ROOM_TEXT, "requirements": STANDARD_REQUEST.model_dump(),
+        "requirements_text": "Keep the area by the window free"}).json()
+    assert body["ok"], body["message"]
+    assert "SPECIAL WISHES" in llm.received[0] and "by the window free" in llm.received[0]
+    planner = client(ScriptedLLM([]), tmp_path).post("/layout", json={
+        "room_json": ROOM_TEXT, "requirements": STANDARD_REQUEST.model_dump(),
+        "requirements_text": "Keep the area by the window free", "use_ai": False}).json()
+    assert any("special wishes were not used" in w for w in planner["warnings"])
+
+
+def test_the_text_box_has_a_length_limit(tmp_path):
+    r = client(ScriptedLLM([]), tmp_path).post("/layout", json={
+        "room_json": ROOM_TEXT, "requirements": STANDARD_REQUEST.model_dump(), "requirements_text": "x" * 1001})
+    assert r.status_code == 422 and "requirements_text" in r.json()["errors"][0]
+
+
+def test_the_chat_box_turns_a_sentence_into_the_form_numbers(tmp_path):
+    llm = ScriptedLLM([], json_replies=[parsed_reply()])
+    r = client(llm, tmp_path).post("/requirements/parse", json={"text": SENTENCE})
+    body = r.json()
+    assert r.status_code == 200 and body["question"] is None
+    assert body["requirements"] == STANDARD_REQUEST.model_dump()
+
+
+def test_the_chat_box_passes_a_question_on(tmp_path):
+    llm = ScriptedLLM([], json_replies=[parsed_reply(STANDARD_REQUEST, "How many people in the meeting room?")])
+    body = client(llm, tmp_path).post("/requirements/parse", json={"text": "a meeting room"}).json()
+    assert body["requirements"] is None and body["question"] == "How many people in the meeting room?"
+
+
+def test_sentence_and_form_give_the_same_numbers_for_the_same_request(tmp_path):
+    """The Phase 2 check: the chat box fills the form with exactly what a hand-filled form would hold."""
+    from_chat = client(ScriptedLLM([], json_replies=[parsed_reply()]), tmp_path).post(
+        "/requirements/parse", json={"text": SENTENCE}).json()["requirements"]
+    by_hand = {"staff": 6, "managers": 1, "team_leads": 1, "meeting_seats": 6, "reception": True, "lounge": False}
+    parsed_sentence_one = STANDARD_REQUEST.model_dump()
+    assert from_chat == parsed_sentence_one
+    assert set(by_hand) == set(from_chat)               # same fields, so the form can show every one
+
+
+@pytest.mark.parametrize("req, level", [
+    ({}, "empty"),
+    ({"staff": 2}, "ok"),
+    ({"staff": 55}, "crowded"),
+    ({"staff": 150}, "too_big"),
+])
+def test_the_floor_warning_levels(tmp_path, req, level):
+    body = client(ScriptedLLM([]), tmp_path).post(
+        "/requirements/check", json={"room_json": ROOM_TEXT, "requirements": req}).json()
+    assert body["level"] == level
+    assert (body["message"] == "") == (level in ("empty", "ok"))
+
+
+def test_the_floor_warning_numbers_and_people_count(tmp_path):
+    body = client(ScriptedLLM([]), tmp_path).post("/requirements/check", json={
+        "room_json": ROOM_TEXT, "requirements": {"staff": 55, "managers": 1, "team_leads": 2}}).json()
+    assert body["people"] == 58
+    assert body["need_sqft"] == pytest.approx(55 * 11.25 + 80 + 2 * 11.25, abs=0.1)
+    assert body["area_sqft"] == pytest.approx(1000)
+    assert body["fill_percent"] == round(body["need_sqft"] / 10)
+    assert "%" in body["message"] and "sq ft" in body["message"]
+
+
+def test_the_floor_warning_explains_a_broken_room(tmp_path):
+    r = client(ScriptedLLM([]), tmp_path).post("/requirements/check", json={"room_json": "", "requirements": {}})
+    assert r.status_code == 400 and "room box is empty" in r.json()["errors"][0]
+
+
+# ---------- Phase 3: editing by hand (check, snap, svg) ----------
+
+def baseline_items():
+    return [i.model_dump() for i in generate_baseline(ROOM, STANDARD_REQUEST).items]
+
+
+def spoil(items):
+    """Put desk1 exactly on top of desk2."""
+    items = [dict(i) for i in items]
+    d1 = next(i for i in items if i["id"] == "desk1")
+    d2 = next(i for i in items if i["id"] == "desk2")
+    d1["x"], d1["y"] = d2["x"], d2["y"]
+    return items
+
+
+def test_check_passes_a_good_layout_and_matches_the_checker(tmp_path):
+    items = baseline_items()
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={"room_json": ROOM_TEXT, "items": items}).json()
+    assert body["passed"] and body["problems"] == [] and body["failing_ids"] == []
+    assert body["item_count"] == len(items)
+
+
+def test_check_names_the_items_and_the_reason_for_a_bad_drop(tmp_path):
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={"room_json": ROOM_TEXT, "items": spoil(baseline_items())}).json()
+    assert not body["passed"]
+    overlap = next(p for p in body["problems"] if p["rule"] == "Overlap")
+    assert set(overlap["item_ids"]) == {"desk1", "desk2"} and "overlaps" in overlap["message"]
+    assert {"desk1", "desk2"} <= set(body["failing_ids"])
+
+
+def test_check_reports_an_item_outside_the_room(tmp_path):
+    items = baseline_items()
+    items[0]["x"] = 500
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={"room_json": ROOM_TEXT, "items": items}).json()
+    assert any(p["rule"] == "Bounds" for p in body["problems"])
+
+
+def test_check_rejects_unknown_item_types_in_plain_words(tmp_path):
+    r = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={
+        "room_json": ROOM_TEXT, "items": [{"id": "p1", "type": "piano", "x": 5, "y": 5}]})
+    assert r.status_code == 422 and "errors" in r.json()
+
+
+def test_check_needs_a_valid_room(tmp_path):
+    r = client(ScriptedLLM([]), tmp_path).post("/layout/check", json={"room_json": "{nope", "items": []})
+    assert r.status_code == 400 and "not valid JSON" in r.json()["errors"][0]
+
+
+def test_snap_moves_a_bad_item_to_a_valid_spot(tmp_path):
+    items = spoil(baseline_items())
+    c = client(ScriptedLLM([]), tmp_path)
+    body = c.post("/layout/snap", json={"room_json": ROOM_TEXT, "items": items, "item_id": "desk1"}).json()
+    assert body["ok"] and body["moved"] and body["item"]["id"] == "desk1"
+    fixed = [body["item"] if i["id"] == "desk1" else i for i in items]
+    after = c.post("/layout/check", json={"room_json": ROOM_TEXT, "items": fixed}).json()
+    assert after["passed"], after["problems"]
+
+
+def test_snap_leaves_a_valid_item_where_it_is(tmp_path):
+    items = baseline_items()
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/snap", json={
+        "room_json": ROOM_TEXT, "items": items, "item_id": "desk1"}).json()
+    assert body["ok"] and not body["moved"] and "already" in body["message"]
+
+
+def test_snap_explains_an_unknown_id(tmp_path):
+    r = client(ScriptedLLM([]), tmp_path).post("/layout/snap", json={
+        "room_json": ROOM_TEXT, "items": baseline_items(), "item_id": "ghost"})
+    assert r.status_code == 400 and "ghost" in r.json()["errors"][0]
+
+
+def test_snap_says_so_when_nothing_is_free(tmp_path):
+    room_text = json.dumps({"unit": "ft", "corners": [[0, 0], [12, 0], [12, 12], [0, 12]],
+                            "doors": [{"id": "D1", "wall": 3, "offset": 4, "width": 3, "opens": "inside"}]})
+    items = [{"id": "m1", "type": "meeting_table", "x": 6, "y": 6, "rotation": 0},
+             {"id": "m2", "type": "meeting_table", "x": 6, "y": 6, "rotation": 0}]
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/snap", json={
+        "room_json": room_text, "items": items, "item_id": "m2"}).json()
+    assert not body["ok"] and "No free spot" in body["message"]
+
+
+def test_svg_draws_the_current_layout(tmp_path):
+    body = client(ScriptedLLM([]), tmp_path).post("/layout/svg", json={"room_json": ROOM_TEXT, "items": baseline_items()}).json()
+    assert "<svg" in body["svg"] and "desk1" in body["svg"]
